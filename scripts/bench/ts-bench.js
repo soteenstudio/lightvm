@@ -59,7 +59,7 @@ if (fs.existsSync(sourcePath)) {
 console.log(
   `${s.bold}${s.cyan}⠋${s.reset} ${s.bold}Building project${s.reset} ${s.dim}(npm run build)...${s.reset}`,
 );
-execSync('npm run build', { stdio: 'ignore' });
+execSync('pnpm run build', { stdio: 'ignore' });
 console.log(
   `${s.bold}${s.green}✔${s.reset} ${s.bold}Build success!${s.reset}\n`,
 );

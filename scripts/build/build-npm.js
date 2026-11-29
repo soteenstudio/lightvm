@@ -62,7 +62,7 @@ try {
   execSync(isDebug ? 'cargo build --features node' : 'cargo build --release --features node', { stdio: STDIO_MODE });
 
   logger.info(`Building JS...`);
-  execSync('npm run build', { stdio: STDIO_MODE });
+  execSync('pnpm run build', { stdio: STDIO_MODE });
 
   // --- Implementasi yang lebih kompatibel dengan Termux ---
   if (!fs.existsSync(DEST_DIR)) fs.mkdirSync(DEST_DIR);
@@ -83,11 +83,11 @@ try {
 
   if (isLocal || (isProduction && !isPublish)) {
     modifyPackageJson('local');
-    execSync('npm pack', { stdio: 'inherit' });
+    execSync('pnpm pack', { stdio: 'inherit' });
     modifyPackageJson('restore');
   } else if (isProduction) {
-    if (isPublish) execSync('npm publish --access public', { stdio: 'inherit' });
-    else execSync('npm pack', { stdio: 'inherit' });
+    if (isPublish) execSync('pnpm publish --access public', { stdio: 'inherit' });
+    else execSync('pnpm pack', { stdio: 'inherit' });
   }
 
   logger.step('Build complete!');

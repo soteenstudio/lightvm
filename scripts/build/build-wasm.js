@@ -115,7 +115,7 @@ try {
   logger.info(
     `${s.bold}Packing workspace into tarball via npm pack...${s.reset}`,
   );
-  execSync('npm pack', { cwd: STAGING_DIR, stdio: STDIO_MODE });
+  execSync('pnpm pack', { cwd: STAGING_DIR, stdio: STDIO_MODE });
 
   const stagedFiles = fs.readdirSync(STAGING_DIR);
   const tarballName = stagedFiles.find((f) => f.endsWith('.tgz'));

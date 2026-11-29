@@ -65,7 +65,7 @@ jobs:
             To install LightVM as a dependency within your Node.js or TypeScript project, execute the following command in your terminal:
 
             ```bash
-            ${{ steps.rel_type.outputs.is_prerelease == 'true' && 'npm install lightvm@next' || 'npm install lightvm' }}
+            ${{ steps.rel_type.outputs.is_prerelease == 'true' && 'pnpm add lightvm@next' || 'pnpm add lightvm' }}
             ```
 
             #### 2. Installing via Cargo (Rust Crate)

@@ -178,6 +178,9 @@ jobs:
     needs: build-npm
     if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
 
@@ -186,24 +189,26 @@ jobs:
         with:
           path: ./binaries
 
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
-          cache: 'npm'
+          cache: 'pnpm'
 
       - name: Build JavaScript Interface
         env:
           SIGNING_PRIVATE_KEY: ${{ secrets.LIGHTVM_SIGNING_KEY }}
         run: |
-          npm install
-          npm run build
+          pnpm install --frozen-lockfile
+          pnpm run build
 
       - name: Publish to NPM
         run: bash .github/scripts/publish/publish_npm.sh
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           INPUT_VERSION: ${{ github.event.inputs.version_override }}
           INPUT_RAW_VERSION: ${{ github.event.release.tag_name }}
           EVENT_NAME: ${{ github.event_name }}

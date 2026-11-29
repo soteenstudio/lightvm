@@ -190,10 +190,10 @@ RUST_EOF
 
   if [[ "$EVENT_NAME" == "release" ]] || [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
     echo "Release or Manual Dispatch Event Detected: Running Real Publish to NPM..."
-    npm publish --tag $TAG --access public || echo "Skip existing"
+    pnpm publish --tag $TAG --access public --provenance || echo "Skip existing"
   else
     echo "Other Event Detected: Running Dry-Run (NPM Pack)..."
-    npm pack
+    pnpm pack
     mkdir -p ../../dist-test
     mv *.tgz ../../dist-test/
   fi
@@ -219,5 +219,5 @@ if [[ "$EVENT_NAME" == "release" || "$EVENT_NAME" == "workflow_dispatch" ]]; the
       "@lightvm/core-browser-wasm": $ver
     }' package.json > temp.json && mv temp.json package.json
 
-  npm publish --access public --tag $TAG
+  pnpm publish --access public --tag $TAG --provenance
 fi

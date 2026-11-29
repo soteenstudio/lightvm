@@ -17,23 +17,19 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '24'
+          cache: 'pnpm'
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
-
-      - name: Cache Node Modules
-        uses: actions/cache@v4
-        with:
-          path: ~/.npm
-          key: ${{ runner.os }}-node-${{ hashFiles('**/package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-node-
 
       - name: Cache Cargo
         uses: actions/cache@v4
@@ -49,18 +45,13 @@ jobs:
         run: cargo build --release --locked
 
       - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci --prefer-offline
-          else
-            npm install --prefer-offline
-          fi
+        run: pnpm install --frozen-lockfile
 
       - name: Linting & Formatting
         run: |
           echo "Running Prettier, ESLint & Rustfmt check..."
-          npm run prettier
-          npm run eslint
+          pnpm run prettier
+          pnpm run eslint
           cargo fmt --check
 
       - name: Deep Code Audit (Junk & Header)
@@ -71,13 +62,13 @@ jobs:
 
       - name: Run Rust Tests
         run: |
-          npm run test:rust
-          npm run fix:imports
+          pnpm run test:rust
+          pnpm run fix:imports
 
       - name: Run Typecheck & Tests
         run: |
-          npm run typecheck
-          npm run test:ts
+          pnpm run typecheck
+          pnpm run test:ts
 
       - name: Final Build Check (TypeScript)
-        run: npm run build
+        run: pnpm run build

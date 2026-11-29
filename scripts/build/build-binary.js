@@ -119,7 +119,7 @@ try {
   logger.info(
     `${s.bold}Building JS project${s.reset} ${s.dim}(npm run build)...${s.reset}`,
   );
-  execSync('npm run build', {
+  execSync('pnpm run build', {
     stdio: STDIO_MODE,
   });
   logger.success(`${s.bold}JS build success!${s.reset}`);
@@ -145,7 +145,7 @@ try {
     logger.info(
       `${s.bold}Packing local tarball${s.reset} ${s.dim}(with binaries as lightvm-test)...${s.reset}`,
     );
-    execSync('npm pack', {
+    execSync('pnpm pack', {
       stdio: 'inherit',
     });
     console.log('');
@@ -168,7 +168,7 @@ try {
       logger.info(
         `${s.bold}${s.cyan}🚀 Publishing to NPM Registry...${s.reset}`,
       );
-      execSync('npm publish --access public', {
+      execSync('pnpm publish --access public', {
         stdio: 'inherit',
       });
       logger.success(`${s.bold}Successfully published to NPM!${s.reset}`);
@@ -176,7 +176,7 @@ try {
       logger.info(
         `${s.bold}Packing production tarball${s.reset} ${s.dim}(clean, no binaries)...${s.reset}`,
       );
-      execSync('npm pack', {
+      execSync('pnpm pack', {
         stdio: 'inherit',
       });
       logger.success(`${s.bold}Production package pack complete.${s.reset}`);
