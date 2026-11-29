@@ -23,16 +23,13 @@ pub fn inject_args(
     && let Some(fn_meta) = functions.values().find(|f| f.start == entry_ip)
     && let Some(symbol_table) = opts.symbol_table.as_ref()
   {
-    let params_to_fill = fn_meta.params_count as usize;
+    let params_to_fill = (fn_meta.params_count as usize).min(fn_meta.param_names.len());
     for i in 0..params_to_fill {
-      let Some(arg) = opts.args.get(i).cloned() else {
-        break;
-      };
       if let Some(name) = fn_meta.param_names.get(i)
         && let Some(&idx) = symbol_table.get(name)
         && idx < vars.len()
       {
-        vars[idx] = arg;
+        vars[idx] = opts.args.get(i).cloned().unwrap_or(Value::Undefined);
       }
     }
   }
