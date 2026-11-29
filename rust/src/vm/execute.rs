@@ -65,6 +65,9 @@ pub fn execute(
   validate_vars(&bytecode, var_count)?;
   validate_bytecode(&bytecode, &functions)?;
   validate_security(&bytecode, &security_config)?;
+  if let Some(opts) = options.as_mut() {
+    opts.symbol_table = Some(symbol_table.clone());
+  }
   inject_args(&mut vars, &functions, options, ip);
   let bytecode_len = bytecode.len();
   let threshold = if bytecode_len < 100 { 1 } else { 50 };
