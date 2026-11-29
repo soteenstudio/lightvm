@@ -65,10 +65,13 @@ pub fn execute(
   validate_vars(&bytecode, var_count)?;
   validate_bytecode(&bytecode, &functions)?;
   validate_security(&bytecode, &security_config)?;
+  let gas_monitor = GasMonitor::new(&security_config)?;
+  if let Some(opts) = options.as_mut() {
+    opts.symbol_table = Some(symbol_table.clone());
+  }
   inject_args(&mut vars, &functions, options, ip);
   let bytecode_len = bytecode.len();
   let threshold = if bytecode_len < 100 { 1 } else { 50 };
-  let gas_monitor = GasMonitor::new(&security_config)?;
   let mut tick: u64 = 0;
   let mut runtime_io_count = 0usize;
   let mut runtime_call_count = 0usize;
@@ -412,6 +415,48 @@ fn test_out_of_bounds_jump_is_rejected_before_execution() {
       len: 1
     })
   ));
+}
+#[test]
+fn test_invalid_gas_config_preserves_symbol_table() {
+  let symbol_table = AHashMap::from([(SmolStr::new("previous"), 0)]);
+  let mut options = Some(RunOptions {
+    symbol_table: Some(symbol_table.clone()),
+    security_config: crate::types::security_config::SecurityConfig {
+      max_ticks: 0,
+      ..Default::default()
+    },
+    ..Default::default()
+  });
+  let result = execute(vec![Instructions::Stop], &mut options, None);
+  assert!(matches!(result, Err(VMError::InvalidMaxTicksConfig)));
+  assert_eq!(options.unwrap().symbol_table, Some(symbol_table));
+}
+#[test]
+fn test_omitted_entry_argument_clears_imported_value() {
+  let missing = SmolStr::new("missing");
+  let bytecode = vec![
+    Instructions::Func(
+      SmolStr::new("entry"),
+      2,
+      1,
+      2,
+      vec![SmolStr::new("provided"), missing.clone()],
+    ),
+    Instructions::Get(missing.clone()),
+    Instructions::Stop,
+  ];
+  let mut options = Some(RunOptions {
+    entry: Some(1),
+    args: vec![Value::Int32(7)],
+    capture_return: true,
+    imports: AHashMap::from([(missing, Value::Int32(99))]),
+    ..Default::default()
+  });
+  let (value, _) = execute(bytecode, &mut options, None).unwrap();
+  assert_eq!(value, Value::Undefined);
+  let options = options.unwrap();
+  let provided_idx = options.symbol_table.unwrap()["provided"];
+  assert_eq!(options.vars.unwrap()[provided_idx], Value::Int32(7));
 }
 #[test]
 fn test_configured_stack_limit_is_enforced() {
