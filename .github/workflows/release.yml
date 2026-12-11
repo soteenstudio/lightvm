@@ -26,14 +26,40 @@ jobs:
           if [[ "$TAG" == *"-rc"* ]]; then
             echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
             echo "title_prefix=Release Candidate" >> "$GITHUB_OUTPUT"
+            echo "npm_cmd=pnpm add lightvm@next" >> "$GITHUB_OUTPUT"
           else
             echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
             echo "title_prefix=Stable Release" >> "$GITHUB_OUTPUT"
+            echo "npm_cmd=pnpm add lightvm" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Strip v prefix
+      - name: Strip v prefix & Format Cargo Spec
         id: ver
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+        env:
+          TAG: ${{ github.ref_name }}
+          IS_RC: ${{ steps.rel_type.outputs.is_prerelease }}
+        run: |
+          VERSION="${TAG#v}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$IS_RC" == "true" ]]; then
+            echo "cargo_spec=\"=$VERSION\"" >> "$GITHUB_OUTPUT"
+          else
+            echo "cargo_spec=\"$VERSION\"" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Resolve Compare URL
+        id: compare
+        env:
+          CURRENT_TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          PREV_TAG=$(git describe --tags --abbrev=0 "${CURRENT_TAG}^" 2>/dev/null || true)
+          if [[ -n "$PREV_TAG" ]]; then
+            COMPARE_URL="https://github.com/${REPO}/compare/${PREV_TAG}...${CURRENT_TAG}"
+          else
+            COMPARE_URL="https://github.com/${REPO}/releases/tag/${CURRENT_TAG}"
+          fi
+          echo "url=$COMPARE_URL" >> "$GITHUB_OUTPUT"
 
       - name: Setup Rust / Toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -46,14 +72,14 @@ jobs:
         with:
           token: ${{ secrets.LIGHTVM_PAT }}
           tag_name: ${{ github.ref_name }}
-          name: "LightVM ${{ steps.rel_type.outputs.title_prefix }}${{ github.ref_name }}"
+          name: "LightVM ${{ steps.rel_type.outputs.title_prefix }} ${{ github.ref_name }}"
           prerelease: ${{ steps.rel_type.outputs.is_prerelease == 'true' }}
           generate_release_notes: ${{ steps.rel_type.outputs.is_prerelease == 'false' }}
           body: |
             ${{ steps.rel_type.outputs.is_prerelease == 'true' && '> [!CAUTION]\n> This distribution is a Release Candidate build intended strictly for pre-production testing, validation, and evaluation. It may contain unresolved defects, experimental features, or breaking changes.' || '> [!CAUTION]\n> This distribution is an official stable release, fully verified and recommended for production environments.' }}
 
             ### Overview
-            LightVM is a capability-based virtual machine written in Rust with Node.js and native Rust support, featuring Gazle optimization passes, security controls, and custom bytecode compilation. This release includes the compiled binaries, standard runtime updates, and full packaging synchronization.
+            LightVM is a capability-based virtual machine written in Rust with support for Node.js, TS, and Cargo. This release brings a new set of updates across the codebase, and if you want to look closely at every change made since the previous version, you can [view the full comparison on GitHub](${{ steps.compare.outputs.url }}).
 
             ### Risk Assessment and Stability Analysis
             - **Release Candidate Builds:** Pre-release versions carry inherent risks regarding stability and backward compatibility. They are not recommended for mission-critical production workloads until a stable tag is officially issued. Bug reports and feedback regarding unexpected behaviors are highly encouraged via the issue tracker.
@@ -65,7 +91,7 @@ jobs:
             To install LightVM as a dependency within your Node.js or TypeScript project, execute the following command in your terminal:
 
             ```bash
-            ${{ steps.rel_type.outputs.is_prerelease == 'true' && 'pnpm add lightvm@next' || 'pnpm add lightvm' }}
+            ${{ steps.rel_type.outputs.npm_cmd }}
             ```
 
             #### 2. Installing via Cargo (Rust Crate)
@@ -73,7 +99,7 @@ jobs:
 
             ```toml
             [dependencies]
-            lightvm = "${{ steps.rel_type.outputs.is_prerelease == 'true' && format('={0}', steps.ver.outputs.version) || steps.ver.outputs.version }}"
+            lightvm = ${{ steps.ver.outputs.cargo_spec }}
             ```
 
             Alternatively, if you want to install the binary executable directly from the crates.io registry using Cargo:
