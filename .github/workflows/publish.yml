@@ -213,6 +213,11 @@ jobs:
       - name: Publish to NPM
         run: bash .github/scripts/publish/publish_npm.sh
         env:
+          # Fallback auth: pnpm tries OIDC (npm trusted publishing) first and
+          # only warns "Skipped OIDC" when the package has no trusted publisher
+          # configured — without this token the publish then goes out
+          # unauthenticated and the registry answers 404 Not Found.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           INPUT_VERSION: ${{ github.event.inputs.version_override }}
           INPUT_RAW_VERSION: ${{ github.event.release.tag_name }}
           EVENT_NAME: ${{ github.event_name }}
