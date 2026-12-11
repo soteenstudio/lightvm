@@ -33,8 +33,7 @@
   "files": [
     "./dist/index.min.cjs",
     "./dist/index.min.mjs",
-    "./types",
-    "binaries"
+    "./types"
   ],
   "scripts": {
     "test:rust": "node ./scripts/test/test-rust.js",
@@ -58,6 +57,7 @@
     "html:cleaner": "node ./scripts/utils/html-cleaner.js",
     "fix:imports": "node ./scripts/utils/fix-imports.js",
     "prepare": "husky",
+    "prepublishOnly": "node ./scripts/utils/check-publish-package.js",
     "cleaner": "node ./scripts/utils/cleaner.js",
     "server": "node ./scripts/utils/server.js",
     "sync:agents": "node ./scripts/utils/sync-agents.js",

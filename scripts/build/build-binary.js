@@ -37,7 +37,11 @@ const DEST_DIR = join(process.cwd(), 'binaries');
 const DEST_PATH = join(DEST_DIR, TARGET_NAME);
 const DIST_DIR = join(process.cwd(), 'dist');
 
-const ORIGINAL_PKG_DATA = JSON.parse(fs.readFileSync(PKG_PATH, 'utf-8'));
+/**
+ * Raw snapshot (byte-for-byte) so restoring never reformats package.json.
+ */
+const ORIGINAL_PKG_RAW = fs.readFileSync(PKG_PATH, 'utf-8');
+let pkgModified = false;
 
 const s = {
   reset: '\x1b[0m',
@@ -64,21 +68,46 @@ const logger = {
     console.error(`\n${s.bold}${s.red}𐄂 ${msg}${s.reset}`, detail || ''),
 };
 
+/**
+ * Restores the pristine package.json (byte-for-byte) after the local
+ * 'lightvm-test' mutation. The production 'lightvm' package must never ship
+ * the local 'binaries/' folder, so this has to run on every exit path.
+ */
+function restorePackageJson() {
+  if (!pkgModified) return;
+  fs.writeFileSync(PKG_PATH, ORIGINAL_PKG_RAW);
+  pkgModified = false;
+}
+
 function modifyPackageJson(mode) {
+  if (mode !== 'local') {
+    restorePackageJson();
+    return;
+  }
+
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, 'utf-8'));
   if (!pkg.files) pkg.files = [];
   const targetDir = 'binaries';
 
-  if (mode === 'local') {
-    if (!pkg.files.includes(targetDir)) {
-      pkg.files.push(targetDir);
-    }
-
-    pkg.name = 'lightvm-test';
-    fs.writeFileSync(PKG_PATH, JSON.stringify(pkg, null, 2));
-  } else {
-    fs.writeFileSync(PKG_PATH, JSON.stringify(ORIGINAL_PKG_DATA, null, 2));
+  if (!pkg.files.includes(targetDir)) {
+    pkg.files.push(targetDir);
   }
+
+  pkg.name = 'lightvm-test';
+  fs.writeFileSync(PKG_PATH, `${JSON.stringify(pkg, null, 2)}\n`);
+  pkgModified = true;
+}
+
+/**
+ * Restore package.json even when the build is interrupted (Ctrl+C / SIGTERM),
+ * otherwise 'binaries' stays in "files" and leaks into the published package.
+ */
+const RESTORE_SIGNALS = ['SIGINT', 'SIGTERM'];
+for (const signal of RESTORE_SIGNALS) {
+  process.on(signal, () => {
+    restorePackageJson();
+    process.exit(signal === 'SIGINT' ? 130 : 143);
+  });
 }
 
 if (isLocal && !SIGNING_PRIVATE_KEY) {
@@ -190,8 +219,12 @@ try {
     );
   }
 } catch (err) {
-  modifyPackageJson('restore');
   cleanup();
   logger.error('Build workflow failed:', err.message);
-  process.exit(1);
+  process.exitCode = 1;
+} finally {
+  /**
+   * Guarantees the 'lightvm-test' mutation never survives the build.
+   */
+  restorePackageJson();
 }

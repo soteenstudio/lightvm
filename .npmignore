@@ -2,6 +2,12 @@
 /src/
 /tests/
 /rust/
+/binaries/
+/dist-test/
+/publish/
+/pkg/
+/target/
+*.bak
 esbuild.config.js
 package-lock.json
 *.tgz

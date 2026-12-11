@@ -219,5 +219,25 @@ if [[ "$EVENT_NAME" == "release" || "$EVENT_NAME" == "workflow_dispatch" ]]; the
       "@lightvm/core-browser-wasm": $ver
     }' package.json > temp.json && mv temp.json package.json
 
+  # Safety net: the main 'lightvm' package must only ship dist/ + types/.
+  # 'binaries/' belongs to the @lightvm/core-* platform packages.
+  echo "Verifying that the main 'lightvm' package does not include binaries/..."
+  VERIFY_DIR="$(mktemp -d)"
+  pnpm pack --pack-destination "$VERIFY_DIR" > /dev/null
+  TARBALL="$(find "$VERIFY_DIR" -maxdepth 1 -name '*.tgz' | head -n1)"
+  if [ -z "$TARBALL" ]; then
+    echo "ERROR: pnpm pack produced no tarball, cannot verify package contents"
+    rm -rf "$VERIFY_DIR"
+    exit 1
+  fi
+  if tar -tzf "$TARBALL" | grep -q '^package/binaries/'; then
+    echo "ERROR: 'binaries/' would be published inside the main 'lightvm' package"
+    tar -tzf "$TARBALL" | grep '^package/binaries/' | head -n 20
+    rm -rf "$VERIFY_DIR"
+    exit 1
+  fi
+  echo "OK: main package is clean (no binaries/)."
+  rm -rf "$VERIFY_DIR"
+
   pnpm publish --access public --tag $TAG --provenance
 fi
