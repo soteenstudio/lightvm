@@ -3,8 +3,12 @@ name: Build and Publish
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
+# Grouped per event so a tag-push run cannot cancel an in-progress release
+# run: creating a release with a new tag fires both events within ~1s, and
+# both used to share this group (cancel-in-progress then killed the release
+# run before its publish jobs could start).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 on:
