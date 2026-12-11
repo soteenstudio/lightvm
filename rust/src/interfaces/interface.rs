@@ -18,10 +18,11 @@ use crate::modules::{
   gazle::optimize_bytecode::optimize_bytecode, itme::benchmark::Benchmark,
   krates::has_nightly_opcodes::has_nightly_opcodes,
 };
+#[cfg(not(feature = "wasm"))]
+use crate::types::info_vm::InfoVM;
 use crate::types::{
   capability::Capability,
   compile_config::CompileConfig,
-  info_vm::InfoVM,
   instructions::Instructions,
   security_config::SecurityConfig,
   time_budget::TimeBudget,

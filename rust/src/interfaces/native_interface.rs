@@ -13,6 +13,8 @@ use crate::interfaces::interface::{LightVM, VmEventData};
 use crate::modules::itme::benchmark::Benchmark;
 use crate::modules::vmerror::VMError;
 use crate::traits::{json_value_trait::IntoJsonValue, vmevent_trait::IntoVmEvent};
+#[cfg(not(feature = "wasm"))]
+use crate::types::info_vm::InfoVM;
 #[allow(unused_imports)]
 use crate::types::vmevent::VmEvent;
 use crate::types::{
@@ -20,7 +22,6 @@ use crate::types::{
   compile_config::CompileConfig,
   error_options::ErrorOptions,
   file_type::FileType,
-  info_vm::InfoVM,
   runtime_config::RuntimeConfig,
   security_config::SecurityConfig,
   time_budget::TimeBudget,
@@ -35,7 +36,6 @@ use std::collections::HashSet;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-#[cfg(not(target_arch = "wasm32"))]
 fn unescape(s: &str) -> Option<String> {
   let mut queue: VecDeque<_> = String::from(s).chars().collect();
   let mut out = String::new();
@@ -63,7 +63,6 @@ fn unescape(s: &str) -> Option<String> {
   }
   Some(out)
 }
-#[cfg(not(target_arch = "wasm32"))]
 fn unescape_unicode(queue: &mut VecDeque<char>) -> Option<char> {
   let mut s = String::new();
   for _ in 0..4 {
@@ -72,7 +71,6 @@ fn unescape_unicode(queue: &mut VecDeque<char>) -> Option<char> {
   let u = u32::from_str_radix(&s, 16).ok()?;
   char::from_u32(u)
 }
-#[cfg(not(target_arch = "wasm32"))]
 fn unescape_byte(queue: &mut VecDeque<char>) -> Option<char> {
   let mut s = String::new();
   for _ in 0..2 {
@@ -81,7 +79,6 @@ fn unescape_byte(queue: &mut VecDeque<char>) -> Option<char> {
   let u = u32::from_str_radix(&s, 16).ok()?;
   char::from_u32(u)
 }
-#[cfg(not(target_arch = "wasm32"))]
 fn unescape_octal(c: char, queue: &mut VecDeque<char>) -> Option<char> {
   if c <= '3'
     && let Some(a) = queue.front().copied()
