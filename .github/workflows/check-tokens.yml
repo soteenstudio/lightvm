@@ -16,6 +16,11 @@ jobs:
       issues: write
       contents: read
     steps:
+      # Required: without this the token check scripts do not exist on the
+      # runner and every check silently "passes" with an empty status.
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
       - name: Check NPM Token
         id: check_npm
         continue-on-error: true
@@ -23,7 +28,7 @@ jobs:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: bash .github/scripts/tokens/check_npm_token.sh
 
-      # Kita install Rust Toolchain dulu khusus buat runner ini
+      # Install the Rust toolchain first, required by the crates token check
       - name: Install Rust CLI
         uses: dtolnay/rust-toolchain@stable
 
