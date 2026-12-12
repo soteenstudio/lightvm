@@ -200,6 +200,7 @@ RUST_EOF
       cpu: [$cpu],
       main: $main,
       files: $files,
+      repository: { type: "git", url: "git+https://github.com/soteenstudio/lightvm.git" },
       publishConfig: { access: "public" },
       license: "Apache-2.0"
     }' > "publish/$PLATFORM/package.json"
