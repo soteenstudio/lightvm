@@ -28,6 +28,13 @@ fn map_num_type(arg: Option<&str>, default: PrimitiveTypes) -> PrimitiveTypes {
     _ => default,
   }
 }
+/// Emits a string argument as a quoted LTC token. The value is JSON-escaped so
+/// `parse_ltc` reads back exactly what was written, spaces and separators
+/// included.
+#[inline]
+fn quote_string(value: &str) -> String {
+  serde_json::to_string(value).unwrap_or_else(|_| format!("\"{}\"", value))
+}
 impl Instructions {
   #[inline]
   pub fn from_parts(op: String, args: Vec<serde_json::Value>) -> Self {
@@ -66,6 +73,7 @@ impl Instructions {
   pub fn to_parts(&self) -> Vec<String> {
     let json = serde_json::to_value(self).unwrap_or(serde_json::Value::Null);
     if let Some(s) = json.as_str() {
+      // A bare string is a unit opcode such as `stop`; it is not an argument.
       return vec![s.to_string()];
     }
     if let Some(obj) = json.as_object()
@@ -78,13 +86,13 @@ impl Instructions {
             if let Some(inner_arr) = v.as_array() {
               for inner_v in inner_arr {
                 if let Some(s) = inner_v.as_str() {
-                  parts.push(s.to_string());
+                  parts.push(quote_string(s));
                 } else {
                   parts.push(inner_v.to_string());
                 }
               }
             } else if let Some(s) = v.as_str() {
-              parts.push(s.to_string());
+              parts.push(quote_string(s));
             } else {
               parts.push(v.to_string());
             }
@@ -92,7 +100,7 @@ impl Instructions {
         }
         _ => {
           if let Some(s) = val.as_str() {
-            parts.push(s.to_string());
+            parts.push(quote_string(s));
           } else {
             parts.push(val.to_string());
           }

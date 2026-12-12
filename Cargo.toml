@@ -164,6 +164,20 @@ incremental = false
 split-debuginfo = "off"
 debug = false
 
+# TPVMD archives are loaded into foreign hosts: panics must unwind across the C
+# ABI so `guard` can report them through lightvm_last_error() instead of
+# aborting the host process. The npm, CLI and bench profiles keep `abort`.
+[profile.tpvmd]
+inherits = "release"
+panic = "unwind"
+
+[profile.tpvmd.package."*"]
+opt-level = 3
+codegen-units = 1
+incremental = false
+split-debuginfo = "off"
+debug = false
+
 [profile.bench]
 inherits = "release"
 opt-level = 3

@@ -8,6 +8,7 @@ import {
   sidebarGetStarted,
   sidebarAPIReferences,
   sidebarConcepts,
+  sidebarTPVMD,
 } from './lang/id/index.js';
 
 export const idId = defineConfig({
@@ -32,6 +33,7 @@ export const idId = defineConfig({
       '/id/get-started/': sidebarGetStarted,
       '/id/api-reference/': sidebarAPIReferences,
       '/id/concepts/': sidebarConcepts,
+      '/id/tpvmd/': sidebarTPVMD,
     },
   },
 });

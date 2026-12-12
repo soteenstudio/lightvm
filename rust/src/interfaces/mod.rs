@@ -8,6 +8,7 @@
  * http://www.apache.org/licenses/LICENSE-2.0
  */
 
+pub(crate) mod c_interface;
 pub(crate) mod interface;
 pub(crate) mod napi_interface;
 pub(crate) mod native_interface;
