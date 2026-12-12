@@ -1,9 +1,3 @@
-/**
- * Copyright 2026 SoTeen Studio
- * 
- * Master Build Script: All-in-One & Storage Friendly
- */
-
 import fs from 'fs';
 import { execSync } from 'child_process';
 import { join } from 'path';

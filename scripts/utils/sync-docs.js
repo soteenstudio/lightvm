@@ -1,9 +1,3 @@
-/**
- * Copyright 2026 Clay.
- *
- * Script for syncing i18n documentation content.
- */
-
 import { cp, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { existsSync, mkdirSync } from 'node:fs';
