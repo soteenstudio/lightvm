@@ -127,7 +127,9 @@ export default {
     'softprops',
     'ctypes',
     'deque',
-    'swatinem'
+    'swatinem',
+    'tpvmd',
+    'liblightvm'
   ],
   ignorePaths: [
     'node_modules/**',

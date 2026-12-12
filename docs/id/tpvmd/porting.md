@@ -1,7 +1,7 @@
 # Resep Porting
 Port yang berfungsi mengikuti urutan yang sama terlepas dari bahasa target:
 
-1.  Bangun pustaka dari sumber dengan `cargo build --release --locked` dan kemas bersama `include/lightvm.h`.
+1.  Unduh arsip TPVMD untuk platform Anda dari tab [Releases](https://github.com/soteenstudio/lightvm/releases) dan ekstrak di samping sumber pembungkus Anda; arsip itu sudah memasangkan pustaka bersama `include/lightvm.h`.
 2.  Hasilkan binding dari header dengan generator ekosistem Anda (bindgen dan c2ffi adalah pilihan umum), atau tulis blok `extern` dengan tangan; header cukup kecil untuk ditranskripsi dengan setia.
 3.  Bungkus `LightVM *` dalam tipe handle native yang destrukturnya memanggil `lightvm_free`, dan lakukan hal yang sama untuk `LightVMExport *` dengan `lightvm_export_free` yang didaftarkan sebelum pemutusan VM.
 4.  Petakan setiap pengembalian `NULL` atau `LIGHTVM_ERR` ke error native yang dilemparkan dari `lightvm_last_error()`, menyalin pesan keluar dari buffer yang dipinjam.

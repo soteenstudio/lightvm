@@ -10,7 +10,81 @@ permissions:
   contents: write
 
 jobs:
+  build-tpvmd:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            platform: linux-x64
+            lib: liblightvm.so
+            cross: false
+          - os: ubuntu-latest
+            target: aarch64-unknown-linux-gnu
+            platform: linux-arm64
+            lib: liblightvm.so
+            cross: true
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            platform: win32-x64
+            lib: lightvm.dll
+            cross: false
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            platform: darwin-x64
+            lib: liblightvm.dylib
+            cross: false
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            platform: darwin-arm64
+            lib: liblightvm.dylib
+            cross: false
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust / Toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Setup Cross (AArch64 Linux)
+        if: matrix.cross
+        run: |
+          curl -L https://github.com/cross-rs/cross/releases/latest/download/cross-x86_64-unknown-linux-musl.tar.gz | tar xz
+          chmod +x cross
+
+      - name: Build TPVMD (Cross)
+        if: matrix.cross
+        run: ./cross build --release --target ${{ matrix.target }}
+
+      - name: Build TPVMD (Native)
+        if: matrix.cross == false
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Package TPVMD
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          PLATFORM: ${{ matrix.platform }}
+          LIB: ${{ matrix.lib }}
+        run: |
+          mkdir -p tpvmd/include
+          cp "target/${TARGET}/release/${LIB}" tpvmd/
+          cp include/lightvm.h tpvmd/include/
+          tar -czf "lightvm-tpvmd-${PLATFORM}.tar.gz" -C tpvmd .
+
+      - name: Upload TPVMD Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tpvmd-${{ matrix.platform }}
+          path: lightvm-tpvmd-${{ matrix.platform }}.tar.gz
+
   publish-release:
+    needs: build-tpvmd
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -67,6 +141,13 @@ jobs:
       - name: Build Binary
         run: cargo build --release
 
+      - name: Download TPVMD Archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: tpvmd-*
+          path: tpvmd-dist
+          merge-multiple: true
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -107,5 +188,9 @@ jobs:
             ```bash
             cargo install lightvm
             ```
+
+            #### 3. TPVMD (C ABI Distribution)
+            The C ABI archives attached to this release (`lightvm-tpvmd-*.tar.gz`) cover Linux (x64 and arm64), Windows (x64), and macOS (x64 and arm64). Each archive contains the shared library together with `include/lightvm.h`. See the TPVMD guide in the documentation for how to wrap them in your own language.
           files: |
             target/release/lightvm
+            tpvmd-dist/*

@@ -1,7 +1,7 @@
 # Porting Recipe
 A working port follows the same sequence regardless of the target language:
 
-1.  Build the library from source with `cargo build --release --locked` and package it next to `include/lightvm.h`.
+1.  Download the TPVMD archive for your platform from the [Releases](https://github.com/soteenstudio/lightvm/releases) tab and unpack it next to your wrapper sources; it already pairs the shared library with `include/lightvm.h`.
 2.  Generate bindings from the header with your ecosystem's generator (bindgen and c2ffi are common choices), or hand-write the `extern` block; the header is small enough to transcribe faithfully.
 3.  Wrap `LightVM *` in a native handle type whose destructor calls `lightvm_free`, and do the same for `LightVMExport *` with `lightvm_export_free` registered before VM teardown.
 4.  Map every `NULL` or `LIGHTVM_ERR` return to a native error raised from `lightvm_last_error()`, copying the message out of the borrowed buffer.
