@@ -9,7 +9,6 @@
  */
 
 use std::ffi::{c_char, c_int};
-
 /// Capability ids, same values as `Capability` in the TS interface.
 pub const LIGHTVM_CAPABILITY_CONTROL: c_int = 0;
 pub const LIGHTVM_CAPABILITY_OBSERVE: c_int = 1;
@@ -35,7 +34,6 @@ pub const LIGHTVM_FILE_TYPE_BINARY: c_int = 1;
 /// Status codes returned by functions that do not return a pointer.
 pub const LIGHTVM_OK: c_int = 0;
 pub const LIGHTVM_ERR: c_int = -1;
-
 #[repr(C)]
 pub struct LightVMRuntimeConfig {
   pub nightly: bool,

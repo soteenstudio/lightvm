@@ -16,9 +16,7 @@ use super::types::{
 use crate::interfaces::interface::LightVM;
 use crate::modules::vmerror::VMError;
 use std::ffi::{CString, c_char, c_int};
-
 static DEFAULT_CAPS: [c_int; 1] = [LIGHTVM_CAPABILITY_OBSERVE];
-
 /// Returns the last error message of the calling thread, or null.
 /// The pointer stays valid until the next failing call on this thread.
 /// Do not free it.
@@ -117,7 +115,6 @@ c_setter!(lightvm_with_backtrace, backtrace, bool);
 c_setter!(lightvm_with_explain, explain, bool);
 c_setter!(lightvm_with_hint, hint, bool);
 c_setter!(lightvm_with_diagnostic_links, diagnostic_links, bool);
-
 /// Sets the allowed imports from a JSON array of strings.
 #[unsafe(no_mangle)]
 pub extern "C" fn lightvm_set_allowed_imports(

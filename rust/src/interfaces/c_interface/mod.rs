@@ -10,7 +10,6 @@
 
 #![cfg(all(not(feature = "node"), not(target_arch = "wasm32")))]
 #![allow(improper_ctypes_definitions)]
-
 mod execution;
 mod export;
 mod ffi;

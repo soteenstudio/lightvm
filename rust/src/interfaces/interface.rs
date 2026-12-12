@@ -588,7 +588,6 @@ impl LightVM {
     serde_json::to_value(optimized)
       .map_err(|e| VMError::SystemError(format!("Failed to stringify: {}", e).into()))
   }
-  // Parses LTC into raw token arrays with the shared quote-aware splitter.
   pub fn parse_ltc_internal(code: String) -> Result<String, VMError> {
     let tokens = crate::utils::loader::parse_ltc_tokens(&code);
     serde_json::to_string(&tokens).map_err(|e| {

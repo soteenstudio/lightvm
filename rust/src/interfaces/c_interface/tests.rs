@@ -12,7 +12,6 @@ use super::{execution::*, export::*, ffi::read_c_str, lifecycle::*, types::*};
 use crate::interfaces::interface::LightVM;
 use crate::types::time_budget::TimeBudget;
 use std::ffi::{CStr, CString, c_char, c_int};
-
 fn c(text: &str) -> CString {
   CString::new(text).unwrap()
 }
@@ -134,7 +133,6 @@ fn export_is_function_rejects_null_arguments() {
   let error = last_error();
   assert!(error.contains("LVM500"), "{error}");
   assert!(error.contains("export handle"), "{error}");
-
   assert!(lightvm_export(vm, std::ptr::null()).is_null());
   let original = last_error();
   assert!(original.contains("null string"), "{original}");
@@ -143,7 +141,6 @@ fn export_is_function_rejects_null_arguments() {
     LIGHTVM_ERR
   );
   assert_eq!(last_error(), original);
-
   assert_eq!(
     lightvm_export_is_function(std::ptr::null_mut(), add),
     LIGHTVM_ERR

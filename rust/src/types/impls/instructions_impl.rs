@@ -73,7 +73,6 @@ impl Instructions {
   pub fn to_parts(&self) -> Vec<String> {
     let json = serde_json::to_value(self).unwrap_or(serde_json::Value::Null);
     if let Some(s) = json.as_str() {
-      // A bare string is a unit opcode such as `stop`; it is not an argument.
       return vec![s.to_string()];
     }
     if let Some(obj) = json.as_object()

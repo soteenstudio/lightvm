@@ -15,7 +15,6 @@ use super::types::LIGHTVM_ERR;
 use crate::interfaces::interface::LightVM;
 use crate::modules::vmerror::VMError;
 use std::ffi::{c_char, c_int};
-
 /// Handle returned by `lightvm_export`. Free it with `lightvm_export_free`.
 /// It only carries the export name; whether that name is a function or a
 /// variable is resolved against the VM when the handle is used, the same way
@@ -23,7 +22,6 @@ use std::ffi::{c_char, c_int};
 pub struct LightVMExport {
   name: String,
 }
-
 /// Creates a handle for an exported function or variable.
 /// Free it with `lightvm_export_free` before freeing the VM.
 ///

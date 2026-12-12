@@ -19,7 +19,6 @@ use crate::types::{
   compile_config::CompileConfig, file_type::FileType, target_arch::TargetArch, value::RunOptions,
 };
 use std::ffi::{CString, c_char, c_int, c_void};
-
 struct CallbackContext {
   callback: extern "C" fn(*const c_char, *const c_char, *mut c_void),
   user_data: *mut c_void,
@@ -35,7 +34,6 @@ impl CallbackContext {
     (self.callback)(name.as_ptr(), payload.as_ptr(), self.user_data);
   }
 }
-
 /// Loads bytecode (JSON array text) before execution.
 ///
 /// # Examples

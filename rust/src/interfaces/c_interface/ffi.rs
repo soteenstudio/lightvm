@@ -24,11 +24,9 @@ use crate::types::{
 use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char, c_int};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-
 thread_local! {
   static LAST_ERROR: RefCell<Option<CString>> = const { RefCell::new(None) };
 }
-
 fn set_last_error(message: String) {
   eprintln!("{}", message);
   let message = CString::new(message.replace('\0', " ")).unwrap_or_default();

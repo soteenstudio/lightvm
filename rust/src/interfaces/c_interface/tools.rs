@@ -16,7 +16,6 @@ use crate::types::{
   security_config::SecurityConfig, vmconfig::VmConfig,
 };
 use std::ffi::c_char;
-
 /// Optimizes raw JSON bytecode using the settings of the VM and returns it as
 /// JSON text. Same as `tools().optimizeBytecode` in the TS interface.
 #[unsafe(no_mangle)]
