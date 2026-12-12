@@ -11,7 +11,7 @@ export const navDevelopment = {
     },
     {
       text: 'Panduan TPVMD',
-      link: '/id/tpvmd',
+      link: '/id/tpvmd/',
     },
   ],
 };

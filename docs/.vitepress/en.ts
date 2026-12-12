@@ -8,6 +8,7 @@ import {
   sidebarGetStarted,
   sidebarAPIReferences,
   sidebarConcepts,
+  sidebarTPVMD,
 } from './lang/en/index.js';
 
 export const enUs = defineConfig({
@@ -32,6 +33,7 @@ export const enUs = defineConfig({
       '/get-started/': sidebarGetStarted,
       '/api-reference/': sidebarAPIReferences,
       '/concepts/': sidebarConcepts,
+      '/tpvmd/': sidebarTPVMD,
     },
   },
 });
