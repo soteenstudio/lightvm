@@ -1,9 +1,3 @@
-/**
- * Copyright 2026 SoTeen Studio
- * 
- * Master Build Script: All-in-One & Storage Friendly
- */
-
 import fs from 'fs';
 import { execSync } from 'child_process';
 import { join } from 'path';
@@ -42,17 +36,46 @@ const logger = {
 };
 
 let originalPkgContent = null;
+
+/**
+ * Writes the pristine package.json back (byte-for-byte) and clears the
+ * snapshot. Safe to call multiple times: it is a no-op once restored.
+ *
+ * The production package ('lightvm') must NEVER ship the local 'binaries/'
+ * folder, so this restore has to run no matter how the build ends.
+ */
+function restorePackageJson() {
+  if (originalPkgContent === null) return;
+  fs.writeFileSync(PKG_PATH, originalPkgContent);
+  originalPkgContent = null;
+}
+
 function modifyPackageJson(mode) {
   if (mode === 'local') {
-    originalPkgContent = fs.readFileSync(PKG_PATH, 'utf-8');
+    if (originalPkgContent === null) {
+      originalPkgContent = fs.readFileSync(PKG_PATH, 'utf-8');
+    }
     const pkg = JSON.parse(originalPkgContent);
     pkg.name = 'lightvm-test';
     pkg.files = pkg.files || [];
     if (!pkg.files.includes('binaries')) pkg.files.push('binaries');
-    fs.writeFileSync(PKG_PATH, JSON.stringify(pkg, null, 2));
-  } else if (originalPkgContent) {
-    fs.writeFileSync(PKG_PATH, originalPkgContent);
+    fs.writeFileSync(PKG_PATH, `${JSON.stringify(pkg, null, 2)}\n`);
+  } else {
+    restorePackageJson();
   }
+}
+
+/**
+ * Restore package.json even when the build is interrupted (Ctrl+C / SIGTERM),
+ * otherwise the 'lightvm-test' mutation ('binaries' in "files") leaks into the
+ * next commit and ends up in the published 'lightvm' package.
+ */
+const RESTORE_SIGNALS = ['SIGINT', 'SIGTERM'];
+for (const signal of RESTORE_SIGNALS) {
+  process.on(signal, () => {
+    restorePackageJson();
+    process.exit(signal === 'SIGINT' ? 130 : 143);
+  });
 }
 
 try {
@@ -62,7 +85,7 @@ try {
   execSync(isDebug ? 'cargo build --features node' : 'cargo build --release --features node', { stdio: STDIO_MODE });
 
   logger.info(`Building JS...`);
-  execSync('npm run build', { stdio: STDIO_MODE });
+  execSync('pnpm run build', { stdio: STDIO_MODE });
 
   // --- Implementasi yang lebih kompatibel dengan Termux ---
   if (!fs.existsSync(DEST_DIR)) fs.mkdirSync(DEST_DIR);
@@ -83,15 +106,20 @@ try {
 
   if (isLocal || (isProduction && !isPublish)) {
     modifyPackageJson('local');
-    execSync('npm pack', { stdio: 'inherit' });
+    execSync('pnpm pack', { stdio: 'inherit' });
     modifyPackageJson('restore');
   } else if (isProduction) {
-    if (isPublish) execSync('npm publish --access public', { stdio: 'inherit' });
-    else execSync('npm pack', { stdio: 'inherit' });
+    if (isPublish) execSync('pnpm publish --access public', { stdio: 'inherit' });
+    else execSync('pnpm pack', { stdio: 'inherit' });
   }
 
   logger.step('Build complete!');
 } catch (err) {
   logger.error('Workflow failed:', err.message);
-  process.exit(1);
+  process.exitCode = 1;
+} finally {
+  /**
+   * Guarantees the 'lightvm-test' mutation never survives the build.
+   */
+  restorePackageJson();
 }

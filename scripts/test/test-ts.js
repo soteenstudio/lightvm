@@ -1,13 +1,3 @@
-/**
- * Copyright 2026 SoTeen Studio
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- */
-
 import { execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
@@ -186,7 +176,7 @@ function run() {
     console.log(
       `${s.bold}${s.cyan}⠋${s.reset} ${s.bold}Building project${s.reset} ${s.dim}(npm run build)...${s.reset}`,
     );
-    execSync('npm run build', { stdio: 'ignore' });
+    execSync('pnpm run build', { stdio: 'ignore' });
     console.log(
       `${s.bold}${s.green}✔${s.reset} ${s.bold}Build success!${s.reset}\n`,
     );

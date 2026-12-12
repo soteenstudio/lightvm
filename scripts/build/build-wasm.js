@@ -1,13 +1,3 @@
-/**
- * Copyright 2026 SoTeen Studio
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- */
-
 import fs from 'fs';
 import { execSync } from 'child_process';
 import { join } from 'path';
@@ -115,7 +105,7 @@ try {
   logger.info(
     `${s.bold}Packing workspace into tarball via npm pack...${s.reset}`,
   );
-  execSync('npm pack', { cwd: STAGING_DIR, stdio: STDIO_MODE });
+  execSync('pnpm pack', { cwd: STAGING_DIR, stdio: STDIO_MODE });
 
   const stagedFiles = fs.readdirSync(STAGING_DIR);
   const tarballName = stagedFiles.find((f) => f.endsWith('.tgz'));

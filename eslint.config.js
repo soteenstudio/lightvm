@@ -32,7 +32,7 @@ const customNoCommentRule = {
 
 export default [
   {
-    files: ['ts/src/**/*.{js,ts}', 'ts/tests/**/*.{js,ts}', 'scripts/**/*.{js,ts}'],
+    files: ['ts/src/**/*.{js,ts}', 'ts/tests/**/*.{js,ts}'],
     ignores: ['ts/src/generated/**/*.ts'],
     languageOptions: {
       parser: tsParser,
@@ -64,6 +64,38 @@ export default [
         {
           source: 'string',
           content: `Copyright ${year} SoTeen Studio\n\nLicensed under the Apache License, Version 2.0 (the "License");\nyou may not use this file except in compliance with the License.\nYou may obtain a copy of the License at\n\n    http://www.apache.org/licenses/LICENSE-2.0`,
+        },
+      ],
+    },
+  },
+  {
+    // Build/test tooling scripts: they are never shipped in the npm
+    // package, so they do not need a copyright header.
+    files: ['scripts/**/*.{js,ts}'],
+    languageOptions: {
+      parser: tsParser,
+      parserOptions: {
+        ecmaVersion: 'latest',
+        sourceType: 'module',
+      },
+    },
+    plugins: {
+      cleaner: {
+        rules: {
+          'no-comment': customNoCommentRule,
+        },
+      },
+      headers,
+    },
+    rules: {
+      'cleaner/no-comment': 'error',
+      'headers/header-format': 'off',
+      'no-multiple-empty-lines': [
+        'error',
+        {
+          max: 1,
+          maxEOF: 1,
+          maxBOF: 0,
         },
       ],
     },

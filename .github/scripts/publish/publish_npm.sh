@@ -43,6 +43,24 @@ sudo apt-get install -y jq
 SIGN_TEMP_DIRS=()
 trap 'rm -rf "${SIGN_TEMP_DIRS[@]}"' EXIT
 
+# Publish the package in the current directory unless the version already
+# exists on the registry, so re-running the workflow stays idempotent.
+#
+# --no-git-checks is required in CI: this script intentionally dirties the
+# working tree before publishing (jq rewrites package.json, and publish/ plus
+# binaries/ are untracked), which would otherwise abort with ERR_PNPM_GIT_UNCLEAN.
+publish_package() {
+  local pkg_name="$1"
+
+  if npm view "${pkg_name}@${VERSION}" version >/dev/null 2>&1; then
+    echo "${pkg_name}@${VERSION} is already published - skipping"
+    return 0
+  fi
+
+  echo "Publishing ${pkg_name}@${VERSION} to npm..."
+  pnpm publish --tag "$TAG" --access public --provenance --no-git-checks
+}
+
 for item in "${PLATFORMS[@]}"; do
   IFS="|" read -r ARTIFACT PLATFORM BIN_NAME CPU <<< "$item"
   PKG_NAME="@lightvm/core-$PLATFORM"
@@ -182,6 +200,7 @@ RUST_EOF
       cpu: [$cpu],
       main: $main,
       files: $files,
+      repository: { type: "git", url: "git+https://github.com/soteenstudio/lightvm.git" },
       publishConfig: { access: "public" },
       license: "Apache-2.0"
     }' > "publish/$PLATFORM/package.json"
@@ -190,10 +209,13 @@ RUST_EOF
 
   if [[ "$EVENT_NAME" == "release" ]] || [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
     echo "Release or Manual Dispatch Event Detected: Running Real Publish to NPM..."
-    npm publish --tag $TAG --access public || echo "Skip existing"
+    if ! publish_package "$PKG_NAME"; then
+      echo "ERROR: Failed to publish ${PKG_NAME}@${VERSION}"
+      exit 1
+    fi
   else
     echo "Other Event Detected: Running Dry-Run (NPM Pack)..."
-    npm pack
+    pnpm pack
     mkdir -p ../../dist-test
     mv *.tgz ../../dist-test/
   fi
@@ -219,5 +241,28 @@ if [[ "$EVENT_NAME" == "release" || "$EVENT_NAME" == "workflow_dispatch" ]]; the
       "@lightvm/core-browser-wasm": $ver
     }' package.json > temp.json && mv temp.json package.json
 
-  npm publish --access public --tag $TAG
+  # Safety net: the main 'lightvm' package must only ship dist/ + types/.
+  # 'binaries/' belongs to the @lightvm/core-* platform packages.
+  echo "Verifying that the main 'lightvm' package does not include binaries/..."
+  VERIFY_DIR="$(mktemp -d)"
+  pnpm pack --pack-destination "$VERIFY_DIR" > /dev/null
+  TARBALL="$(find "$VERIFY_DIR" -maxdepth 1 -name '*.tgz' | head -n1)"
+  if [ -z "$TARBALL" ]; then
+    echo "ERROR: pnpm pack produced no tarball, cannot verify package contents"
+    rm -rf "$VERIFY_DIR"
+    exit 1
+  fi
+  if tar -tzf "$TARBALL" | grep -q '^package/binaries/'; then
+    echo "ERROR: 'binaries/' would be published inside the main 'lightvm' package"
+    tar -tzf "$TARBALL" | grep '^package/binaries/' | head -n 20
+    rm -rf "$VERIFY_DIR"
+    exit 1
+  fi
+  echo "OK: main package is clean (no binaries/)."
+  rm -rf "$VERIFY_DIR"
+
+  if ! publish_package "lightvm"; then
+    echo "ERROR: Failed to publish lightvm@${VERSION}"
+    exit 1
+  fi
 fi

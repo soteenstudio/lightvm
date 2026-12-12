@@ -62,8 +62,17 @@ jobs:
         - name: Checkout Code
           uses: actions/checkout@v4
 
+        - name: Setup pnpm
+          uses: pnpm/action-setup@v4
+
+        - name: Setup Node.js
+          uses: actions/setup-node@v4
+          with:
+            node-version: '24'
+            cache: 'pnpm'
+
         - name: Setup Environment / Install Package
-          run: npm install lightvm@nightly
+          run: pnpm add -g lightvm@nightly
             
         - name: Verify Installation
-          run: npm run test-install:ts
+          run: pnpm run test-install:ts

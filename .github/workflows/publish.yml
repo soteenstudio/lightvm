@@ -3,8 +3,12 @@ name: Build and Publish
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
+# Grouped per event so a tag-push run cannot cancel an in-progress release
+# run: creating a release with a new tag fires both events within ~1s, and
+# both used to share this group (cancel-in-progress then killed the release
+# run before its publish jobs could start).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 on:
@@ -178,6 +182,9 @@ jobs:
     needs: build-npm
     if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
 
@@ -186,23 +193,30 @@ jobs:
         with:
           path: ./binaries
 
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
-          cache: 'npm'
+          cache: 'pnpm'
 
       - name: Build JavaScript Interface
         env:
           SIGNING_PRIVATE_KEY: ${{ secrets.LIGHTVM_SIGNING_KEY }}
         run: |
-          npm install
-          npm run build
+          pnpm install --frozen-lockfile
+          pnpm run build
 
       - name: Publish to NPM
         run: bash .github/scripts/publish/publish_npm.sh
         env:
+          # Fallback auth: pnpm tries OIDC (npm trusted publishing) first and
+          # only warns "Skipped OIDC" when the package has no trusted publisher
+          # configured — without this token the publish then goes out
+          # unauthenticated and the registry answers 404 Not Found.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           INPUT_VERSION: ${{ github.event.inputs.version_override }}
           INPUT_RAW_VERSION: ${{ github.event.release.tag_name }}

@@ -18,10 +18,11 @@ use crate::modules::{
   gazle::optimize_bytecode::optimize_bytecode, itme::benchmark::Benchmark,
   krates::has_nightly_opcodes::has_nightly_opcodes,
 };
+#[cfg(not(feature = "wasm"))]
+use crate::types::info_vm::InfoVM;
 use crate::types::{
   capability::Capability,
   compile_config::CompileConfig,
-  info_vm::InfoVM,
   instructions::Instructions,
   security_config::SecurityConfig,
   time_budget::TimeBudget,
@@ -534,6 +535,7 @@ impl LightVM {
     self.require(Capability::Debug)?;
     paniclog::clear().map_err(|_| VMError::SystemError("Paniclog unavailable".into()))
   }
+  #[allow(dead_code)]
   pub fn optimize_bytecode_internal(
     &mut self,
     bytecode_raw: serde_json::Value,

@@ -125,7 +125,9 @@ export default {
     'xcbf',
     'yymm',
     'softprops',
-    'ctypes'
+    'ctypes',
+    'deque',
+    'swatinem'
   ],
   ignorePaths: [
     'node_modules/**',
