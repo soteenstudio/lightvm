@@ -6,3 +6,4 @@ export { navDevelopment } from './navDevelopment.js';
 export { sidebarGetStarted } from './sidebarGetStarted.js';
 export { sidebarAPIReferences } from './sidebarAPIReferences.js';
 export { sidebarConcepts } from './sidebarConcepts.js';
+export { sidebarTPVMD } from './sidebarTPVMD.js';

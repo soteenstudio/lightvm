@@ -31,12 +31,10 @@ use crate::types::{
   vmstate::VmState,
 };
 use ahash::AHashMap;
-use regex::Regex;
 use serde::Serialize;
 use smol_str::SmolStr;
 use std::collections::HashSet;
 use std::sync::Arc;
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 #[derive(Debug)]
 pub struct VmEventData {
@@ -306,13 +304,14 @@ impl LightVM {
     self.state = VmState::Running;
     self.emit(VmEvent::Start, serde_json::json!({ "operation": "run" }));
     self.emit(VmEvent::Tick, serde_json::json!({ "state": "start" }));
-    let (result, options) = self.execute_typed(
+    let executed = self.execute_typed(
       None,
       Vec::new(),
       options.is_some_and(|options| options.capture_return),
-    )?;
-    self.last_run_options = options;
+    );
     self.state = VmState::Idle;
+    let (result, options) = executed?;
+    self.last_run_options = options;
     self.emit(VmEvent::Finish, serde_json::json!({ "operation": "run" }));
     Ok(result)
   }
@@ -589,38 +588,10 @@ impl LightVM {
     serde_json::to_value(optimized)
       .map_err(|e| VMError::SystemError(format!("Failed to stringify: {}", e).into()))
   }
-  // TODO: Is there a bug in the following code?
+  // Parses LTC into raw token arrays with the shared quote-aware splitter.
   pub fn parse_ltc_internal(code: String) -> Result<String, VMError> {
-    static RE_IP_INTERNAL: OnceLock<Regex> = OnceLock::new();
-    static RE_TOKEN_INTERNAL: OnceLock<Regex> = OnceLock::new();
-    let re_ip = RE_IP_INTERNAL.get_or_init(|| Regex::new(r"\s;; IP=(\d+)").unwrap());
-    let re_token =
-      RE_TOKEN_INTERNAL.get_or_init(|| Regex::new(r#""([^"\\]|\\.)*"|[^\s;]+"#).unwrap());
-    let cleaned_code = re_ip.replace_all(&code, "");
-    let mut array_of_array: Vec<Vec<serde_json::Value>> = Vec::new();
-    for line in cleaned_code.split(['\n', ';']) {
-      let trimmed = line.trim();
-      if trimmed.is_empty() {
-        continue;
-      }
-      let mut current_line: Vec<serde_json::Value> = Vec::new();
-      for m in re_token.find_iter(trimmed) {
-        let arg = m.as_str();
-        let val = if arg.starts_with('"') && arg.ends_with('"') && arg.len() >= 2 {
-          serde_json::from_str::<serde_json::Value>(arg)
-            .unwrap_or_else(|_| serde_json::Value::from(&arg[1..arg.len() - 1]))
-        } else if let Ok(num) = arg.parse::<f64>() {
-          serde_json::Value::from(num)
-        } else {
-          serde_json::Value::from(arg)
-        };
-        current_line.push(val);
-      }
-      if !current_line.is_empty() {
-        array_of_array.push(current_line);
-      }
-    }
-    serde_json::to_string(&array_of_array).map_err(|e| {
+    let tokens = crate::utils::loader::parse_ltc_tokens(&code);
+    serde_json::to_string(&tokens).map_err(|e| {
       VMError::SystemError(smol_str::SmolStr::from(format!(
         "Failed to stringify parsed LTC: {}",
         e
@@ -957,6 +928,15 @@ mod tests {
     .unwrap();
     assert!(vm.run_internal(None).is_err());
     assert!(!finished.load(Ordering::SeqCst));
+  }
+  #[test]
+  fn failed_run_restores_idle_state() {
+    let mut vm = make_vm(vec![Capability::Control]);
+    vm.bytecode = vec![Instructions::Add(
+      crate::types::primitive_types::PrimitiveTypes::Int,
+    )];
+    assert!(vm.run_internal(None).is_err());
+    assert_eq!(vm.state, VmState::Idle);
   }
   #[test]
   fn var_exported_internal_runs_loaded_program_lazily() {

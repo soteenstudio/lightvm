@@ -125,8 +125,14 @@ export default {
     'xcbf',
     'yymm',
     'softprops',
+    'ctypes',
     'deque',
-    'swatinem'
+    'swatinem',
+    'tpvmd',
+    'liblightvm',
+    'rlib',
+    'cdylib',
+    'debuginfo'
   ],
   ignorePaths: [
     'node_modules/**',
