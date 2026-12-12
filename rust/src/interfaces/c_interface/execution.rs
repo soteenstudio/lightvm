@@ -120,10 +120,10 @@ pub extern "C" fn lightvm_provide_object(vm: *mut LightVM, json: *const c_char) 
 #[unsafe(no_mangle)]
 pub extern "C" fn lightvm_halt(vm: *mut LightVM) {
   guard((), || {
-    if let Some(vm) = vm_mut(vm) {
-      if let Err(error) = vm.halt_internal() {
-        fail(error, ());
-      }
+    if let Some(vm) = vm_mut(vm)
+      && let Err(error) = vm.halt_internal()
+    {
+      fail(error, ());
     }
   })
 }

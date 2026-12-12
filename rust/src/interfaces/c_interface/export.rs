@@ -8,7 +8,9 @@
  * http://www.apache.org/licenses/LICENSE-2.0
  */
 
-use super::ffi::{fail, guard, into_c_string, read_args, read_c_str, vm_mut};
+use super::ffi::{
+  fail, guard, into_c_string, read_args, read_c_str, set_last_error_if_empty, vm_mut,
+};
 use super::types::LIGHTVM_ERR;
 use crate::interfaces::interface::LightVM;
 use crate::modules::vmerror::VMError;
@@ -57,10 +59,10 @@ pub extern "C" fn lightvm_export_is_function(
       return LIGHTVM_ERR;
     };
     if handle.is_null() {
-      return fail(
-        VMError::SystemError("Received a null export handle".into()),
-        LIGHTVM_ERR,
+      set_last_error_if_empty(
+        VMError::SystemError("Received a null export handle".into()).to_string(),
       );
+      return LIGHTVM_ERR;
     }
     vm.functions.contains_key(unsafe { &*handle }.name.as_str()) as c_int
   })

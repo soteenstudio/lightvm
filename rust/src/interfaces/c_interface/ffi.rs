@@ -37,7 +37,7 @@ fn set_last_error(message: String) {
 /// Records the message only while the slot is empty, so a call that fails
 /// because an earlier call already returned NULL keeps the original error
 /// instead of overwriting it with a generic one.
-fn set_last_error_if_empty(message: String) {
+pub(super) fn set_last_error_if_empty(message: String) {
   let printable = message.replace('\0', " ");
   let stored = LAST_ERROR.with(|slot| {
     let mut slot = slot.borrow_mut();

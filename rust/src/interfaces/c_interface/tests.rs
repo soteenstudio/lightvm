@@ -102,7 +102,7 @@ fn load_and_run_returns_json() {
   lightvm_free(vm);
 }
 #[test]
-fn export_calls_function() {
+fn export_calls_function_immediately_after_load() {
   let vm = vm_with(&[LIGHTVM_CAPABILITY_OBSERVE, LIGHTVM_CAPABILITY_CONTROL]);
   let vm = lightvm_with_nightly(vm, true);
   let source = r#"[
@@ -116,7 +116,6 @@ fn export_calls_function() {
       ["export", "add"]
     ]"#;
   assert_eq!(lightvm_load(vm, c(source).as_ptr()), vm);
-  lightvm_string_free(lightvm_run(vm, std::ptr::null()));
   let add = lightvm_export(vm, c("add").as_ptr());
   assert_eq!(lightvm_export_is_function(vm, add), 1);
   let raw = take(lightvm_export_call(vm, add, c("[5, 6]").as_ptr()));
@@ -133,7 +132,18 @@ fn export_is_function_rejects_null_arguments() {
     LIGHTVM_ERR
   );
   let error = last_error();
+  assert!(error.contains("LVM500"), "{error}");
   assert!(error.contains("export handle"), "{error}");
+
+  assert!(lightvm_export(vm, std::ptr::null()).is_null());
+  let original = last_error();
+  assert!(original.contains("null string"), "{original}");
+  assert_eq!(
+    lightvm_export_is_function(vm, std::ptr::null()),
+    LIGHTVM_ERR
+  );
+  assert_eq!(last_error(), original);
+
   assert_eq!(
     lightvm_export_is_function(std::ptr::null_mut(), add),
     LIGHTVM_ERR
