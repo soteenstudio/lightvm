@@ -79,10 +79,10 @@ Run whatever your change touches:
 - The pre-commit hook runs `check:deps`, `cleaner`, `fix:imports`, and lint-staged (cspell on staged files, `cargo fmt` on Rust); `.husky/commit-msg` validates the message.
 - Builds and `cargo test` regenerate `ts/src/generated/**`. Restore unintended changes before committing: `git checkout -- ts/src/generated`.
 
-## Synced Files
+## Related Files
 
-- `AGENTS.md` is the single source of truth for the `system_instructions` block in `.coderabbit.yml`. After editing this file, run `pnpm sync:agents` and commit both files together.
 - `CLAUDE.md` contains only the import `@AGENTS.md`. Never duplicate content there; edit this file instead.
+- `.coderabbit.yml` keeps only a short pointer to this file in `system_instructions` instead of a copy, and CodeRabbit also auto-discovers `**/AGENTS.md` and `**/CLAUDE.md` as code guidelines. This file is the single place to edit; no sync step exists.
 
 ## Behavior
 
