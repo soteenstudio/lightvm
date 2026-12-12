@@ -8,9 +8,7 @@
  * http://www.apache.org/licenses/LICENSE-2.0
  */
 
-use super::ffi::{
-  chain, clear_last_error, fail, guard, into_c_string, read_c_str, read_json, to_vm_event, vm_mut,
-};
+use super::ffi::{chain, fail, guard, into_c_string, read_c_str, read_json, to_vm_event, vm_mut};
 use super::types::{
   LIGHTVM_ERR, LIGHTVM_FILE_TYPE_ASSEMBLY, LIGHTVM_FILE_TYPE_BINARY, LIGHTVM_OK,
   LIGHTVM_TARGET_ARCH_AARCH64, LightVMCompileConfig, LightVMRunOptions,
@@ -75,10 +73,7 @@ pub extern "C" fn lightvm_run(vm: *mut LightVM, options: *const LightVMRunOption
       })
     };
     match vm.run_internal(options) {
-      Ok(raw) => {
-        clear_last_error();
-        into_c_string(raw)
-      }
+      Ok(raw) => into_c_string(raw),
       Err(error) => fail(error, std::ptr::null_mut()),
     }
   })
@@ -109,13 +104,16 @@ pub extern "C" fn lightvm_provide(
 /// ```
 #[unsafe(no_mangle)]
 pub extern "C" fn lightvm_provide_object(vm: *mut LightVM, json: *const c_char) -> *mut LightVM {
-  chain(vm, |vm| {
-    if let serde_json::Value::Object(map) = read_json(json)? {
+  chain(vm, |vm| match read_json(json)? {
+    serde_json::Value::Object(map) => {
       for (name, val) in map {
         vm.provide_internal(name.into(), val)?;
       }
+      Ok(())
     }
-    Ok(())
+    _ => Err(VMError::SystemError(
+      "provide_object expects a JSON object".into(),
+    )),
   })
 }
 /// Forces the VM to stop.
@@ -123,7 +121,9 @@ pub extern "C" fn lightvm_provide_object(vm: *mut LightVM, json: *const c_char) 
 pub extern "C" fn lightvm_halt(vm: *mut LightVM) {
   guard((), || {
     if let Some(vm) = vm_mut(vm) {
-      let _ = vm.halt_internal();
+      if let Err(error) = vm.halt_internal() {
+        fail(error, ());
+      }
     }
   })
 }
@@ -201,7 +201,16 @@ pub extern "C" fn lightvm_embedded(vm: *mut LightVM) -> *mut c_char {
     let Some(vm) = vm_mut(vm) else {
       return std::ptr::null_mut();
     };
-    into_c_string(vm.embedded().to_string())
+    let result = vm.embedded();
+    if result.get("status").and_then(serde_json::Value::as_str) == Some("error") {
+      let message = result
+        .get("message")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("Embedded execution failed")
+        .to_string();
+      return fail(VMError::SystemError(message.into()), std::ptr::null_mut());
+    }
+    into_c_string(result.to_string())
   })
 }
 /// Returns the default compile config, same values as `CompileConfig::default()`.

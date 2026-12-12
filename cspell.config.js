@@ -129,7 +129,10 @@ export default {
     'deque',
     'swatinem',
     'tpvmd',
-    'liblightvm'
+    'liblightvm',
+    'rlib',
+    'cdylib',
+    'debuginfo'
   ],
   ignorePaths: [
     'node_modules/**',

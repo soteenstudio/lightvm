@@ -15,9 +15,11 @@ use crate::modules::vmerror::VMError;
 use std::ffi::{c_char, c_int};
 
 /// Handle returned by `lightvm_export`. Free it with `lightvm_export_free`.
+/// It only carries the export name; whether that name is a function or a
+/// variable is resolved against the VM when the handle is used, the same way
+/// the TS `export(name)` lookup happens on `call`.
 pub struct LightVMExport {
   name: String,
-  is_function: bool,
 }
 
 /// Creates a handle for an exported function or variable.
@@ -33,25 +35,35 @@ pub struct LightVMExport {
 #[unsafe(no_mangle)]
 pub extern "C" fn lightvm_export(vm: *mut LightVM, name: *const c_char) -> *mut LightVMExport {
   guard(std::ptr::null_mut(), || {
-    let Some(vm) = vm_mut(vm) else {
+    if vm_mut(vm).is_none() {
       return std::ptr::null_mut();
-    };
+    }
     match read_c_str(name) {
-      Ok(name) => Box::into_raw(Box::new(LightVMExport {
-        is_function: vm.functions.contains_key(name.as_str()),
-        name,
-      })),
+      Ok(name) => Box::into_raw(Box::new(LightVMExport { name })),
       Err(error) => fail(error, std::ptr::null_mut()),
     }
   })
 }
-/// Returns 1 when the handle points to a function, 0 for a variable.
+/// Returns 1 when the handle points to a function, 0 for a variable and
+/// `LIGHTVM_ERR` on a null handle or null vm. The kind is resolved against
+/// `vm` at call time, so exports loaded after `lightvm_export` are visible.
 #[unsafe(no_mangle)]
-pub extern "C" fn lightvm_export_is_function(handle: *const LightVMExport) -> c_int {
-  if handle.is_null() {
-    return LIGHTVM_ERR;
-  }
-  unsafe { &*handle }.is_function as c_int
+pub extern "C" fn lightvm_export_is_function(
+  vm: *mut LightVM,
+  handle: *const LightVMExport,
+) -> c_int {
+  guard(LIGHTVM_ERR, || {
+    let Some(vm) = vm_mut(vm) else {
+      return LIGHTVM_ERR;
+    };
+    if handle.is_null() {
+      return fail(
+        VMError::SystemError("Received a null export handle".into()),
+        LIGHTVM_ERR,
+      );
+    }
+    vm.functions.contains_key(unsafe { &*handle }.name.as_str()) as c_int
+  })
 }
 /// Calls an exported function (`args_json` is a JSON array, null means no
 /// arguments) or reads an exported variable (`args_json` is ignored).
@@ -73,7 +85,7 @@ pub extern "C" fn lightvm_export_call(
       );
     }
     let handle = unsafe { &*handle };
-    let result = if handle.is_function {
+    let result = if vm.functions.contains_key(handle.name.as_str()) {
       read_args(args_json).and_then(|args| vm.call_exported_internal(handle.name.clone(), args))
     } else {
       vm.var_exported_internal(handle.name.clone())

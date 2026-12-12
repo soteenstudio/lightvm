@@ -34,8 +34,22 @@ fn set_last_error(message: String) {
   let message = CString::new(message.replace('\0', " ")).unwrap_or_default();
   LAST_ERROR.with(|slot| *slot.borrow_mut() = Some(message));
 }
-pub(super) fn clear_last_error() {
-  LAST_ERROR.with(|slot| *slot.borrow_mut() = None);
+/// Records the message only while the slot is empty, so a call that fails
+/// because an earlier call already returned NULL keeps the original error
+/// instead of overwriting it with a generic one.
+fn set_last_error_if_empty(message: String) {
+  let printable = message.replace('\0', " ");
+  let stored = LAST_ERROR.with(|slot| {
+    let mut slot = slot.borrow_mut();
+    if slot.is_some() {
+      return false;
+    }
+    *slot = Some(CString::new(printable.clone()).unwrap_or_default());
+    true
+  });
+  if stored {
+    eprintln!("{}", printable);
+  }
 }
 /// Returns the pointer stored in the thread-local error slot of this thread.
 pub(super) fn last_error_ptr() -> *const c_char {
@@ -97,7 +111,7 @@ pub(super) fn guard<T>(fallback: T, body: impl FnOnce() -> T) -> T {
 }
 pub(super) fn vm_mut<'a>(vm: *mut LightVM) -> Option<&'a mut LightVM> {
   if vm.is_null() {
-    set_last_error("Received a null LightVM handle".to_string());
+    set_last_error_if_empty("Received a null LightVM handle".to_string());
     return None;
   }
   Some(unsafe { &mut *vm })

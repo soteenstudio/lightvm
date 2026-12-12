@@ -10,6 +10,7 @@
 
 use super::{execution::*, export::*, ffi::read_c_str, lifecycle::*, types::*};
 use crate::interfaces::interface::LightVM;
+use crate::types::time_budget::TimeBudget;
 use std::ffi::{CStr, CString, c_char, c_int};
 
 fn c(text: &str) -> CString {
@@ -26,6 +27,11 @@ fn vm_with(caps: &[c_int]) -> *mut LightVM {
   config.caps = caps.as_ptr();
   config.caps_len = caps.len();
   lightvm_new(&config)
+}
+fn last_error() -> String {
+  let ptr = lightvm_last_error();
+  assert!(!ptr.is_null());
+  unsafe { CStr::from_ptr(ptr) }.to_str().unwrap().to_string()
 }
 #[test]
 fn default_config_matches_ts_defaults() {
@@ -112,9 +118,26 @@ fn export_calls_function() {
   assert_eq!(lightvm_load(vm, c(source).as_ptr()), vm);
   lightvm_string_free(lightvm_run(vm, std::ptr::null()));
   let add = lightvm_export(vm, c("add").as_ptr());
-  assert_eq!(lightvm_export_is_function(add), 1);
+  assert_eq!(lightvm_export_is_function(vm, add), 1);
   let raw = take(lightvm_export_call(vm, add, c("[5, 6]").as_ptr()));
   assert!(raw.contains("11"));
+  lightvm_export_free(add);
+  lightvm_free(vm);
+}
+#[test]
+fn export_is_function_rejects_null_arguments() {
+  let vm = vm_with(&[LIGHTVM_CAPABILITY_OBSERVE, LIGHTVM_CAPABILITY_CONTROL]);
+  let add = lightvm_export(vm, c("add").as_ptr());
+  assert_eq!(
+    lightvm_export_is_function(vm, std::ptr::null()),
+    LIGHTVM_ERR
+  );
+  let error = last_error();
+  assert!(error.contains("export handle"), "{error}");
+  assert_eq!(
+    lightvm_export_is_function(std::ptr::null_mut(), add),
+    LIGHTVM_ERR
+  );
   lightvm_export_free(add);
   lightvm_free(vm);
 }
@@ -127,6 +150,63 @@ fn provide_variants_validate_json() {
     vm
   );
   assert_eq!(lightvm_provide_object(vm, c(r#"{"foo":1}"#).as_ptr()), vm);
+  lightvm_free(vm);
+}
+#[test]
+fn provide_object_rejects_non_object_json() {
+  let vm = vm_with(&[LIGHTVM_CAPABILITY_CONTROL]);
+  assert!(lightvm_provide_object(vm, c("[1, 2]").as_ptr()).is_null());
+  let error = last_error();
+  assert!(error.contains("JSON object"), "{error}");
+  lightvm_free(vm);
+}
+#[test]
+fn halt_reports_the_capability_error() {
+  let vm = vm_with(&[LIGHTVM_CAPABILITY_OBSERVE]);
+  lightvm_halt(vm);
+  let error = last_error();
+  assert!(error.contains("Unsafe"), "{error}");
+  lightvm_free(vm);
+}
+#[test]
+fn embedded_returns_null_when_execution_fails() {
+  let vm = vm_with(&[LIGHTVM_CAPABILITY_OBSERVE]);
+  assert!(lightvm_embedded(vm).is_null());
+  let error = last_error();
+  assert!(error.contains("Control"), "{error}");
+  lightvm_free(vm);
+}
+#[test]
+fn set_time_budget_default_keeps_the_current_budget() {
+  let vm = lightvm_new(std::ptr::null());
+  assert_eq!(
+    lightvm_set_time_budget(vm, LIGHTVM_TIME_BUDGET_DEFAULT),
+    vm,
+    "DEFAULT must be accepted by the chainable setter"
+  );
+  assert_eq!(lightvm_set_time_budget(vm, LIGHTVM_TIME_BUDGET_NORMAL), vm);
+  assert_eq!(lightvm_set_time_budget(vm, LIGHTVM_TIME_BUDGET_DEFAULT), vm);
+  assert_eq!(unsafe { &*vm }.time_budget, TimeBudget::Normal);
+  lightvm_free(vm);
+}
+#[test]
+fn follow_up_failure_keeps_the_original_error() {
+  assert!(lightvm_run(std::ptr::null_mut(), std::ptr::null()).is_null());
+  let original = last_error();
+  assert!(original.contains("null LightVM handle"), "{original}");
+  assert!(lightvm_inspect(std::ptr::null_mut()).is_null());
+  assert_eq!(last_error(), original);
+}
+#[test]
+fn failed_run_reports_idle_state_through_inspect() {
+  let vm = vm_with(&[LIGHTVM_CAPABILITY_OBSERVE, LIGHTVM_CAPABILITY_CONTROL]);
+  assert_eq!(
+    lightvm_load(vm, c(r#"[["add","int"],["stop"]]"#).as_ptr()),
+    vm
+  );
+  assert!(lightvm_run(vm, std::ptr::null()).is_null());
+  let inspected = take(lightvm_inspect(vm));
+  assert!(inspected.contains(r#""state":"Idle""#), "{inspected}");
   lightvm_free(vm);
 }
 #[test]

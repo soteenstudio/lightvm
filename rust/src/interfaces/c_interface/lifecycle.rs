@@ -133,10 +133,13 @@ pub extern "C" fn lightvm_set_allowed_imports(
   })
 }
 /// Sets the time budget using one of `LIGHTVM_TIME_BUDGET_*`.
+/// `LIGHTVM_TIME_BUDGET_DEFAULT` keeps the budget the VM already has.
 #[unsafe(no_mangle)]
 pub extern "C" fn lightvm_set_time_budget(vm: *mut LightVM, budget: c_int) -> *mut LightVM {
   chain(vm, |vm| {
-    vm.time_budget = to_time_budget(budget)?;
+    if budget != LIGHTVM_TIME_BUDGET_DEFAULT {
+      vm.time_budget = to_time_budget(budget)?;
+    }
     Ok(())
   })
 }

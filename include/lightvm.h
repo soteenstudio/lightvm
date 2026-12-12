@@ -157,9 +157,14 @@ char *lightvm_compile(LightVM *vm, const LightVMCompileConfig *config);
 void lightvm_halt(LightVM *vm);
 int lightvm_clear_paniclog(LightVM *vm);
 
-/* Exports. Free the handle with lightvm_export_free before freeing the vm. */
+/*
+ * Exports. Free the handle with lightvm_export_free before freeing the vm.
+ * The handle only stores the name: lightvm_export_is_function resolves the
+ * kind against vm at call time, so exports loaded later are visible, and it
+ * returns LIGHTVM_ERR for a null handle or a null vm.
+ */
 LightVMExport *lightvm_export(LightVM *vm, const char *name);
-int lightvm_export_is_function(const LightVMExport *handle);
+int lightvm_export_is_function(LightVM *vm, const LightVMExport *handle);
 char *lightvm_export_call(LightVM *vm, const LightVMExport *handle, const char *args_json);
 void lightvm_export_free(LightVMExport *handle);
 
