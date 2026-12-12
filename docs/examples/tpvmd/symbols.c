@@ -39,9 +39,9 @@ char *lightvm_info(LightVM *vm); /* unavailable with the wasm feature */
 LightVMCompileConfig lightvm_compile_config_default(void);
 char *lightvm_compile(LightVM *vm, const LightVMCompileConfig *config);
 
-/* Exports */
+/* Exports: the handle stores the name, the kind is resolved against the vm */
 LightVMExport *lightvm_export(LightVM *vm, const char *name);
-int lightvm_export_is_function(const LightVMExport *handle);
+int lightvm_export_is_function(LightVM *vm, const LightVMExport *handle);
 char *lightvm_export_call(LightVM *vm, const LightVMExport *handle, const char *args_json);
 void lightvm_export_free(LightVMExport *handle);
 

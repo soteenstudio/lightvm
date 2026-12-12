@@ -3,7 +3,7 @@ VM berbasis kapabilitas: setiap operasi istimewa memeriksa set kapabilitas yang 
 
 | Kapabilitas | Mengatur |
 | --- | --- |
-| `Control` | Menyuntikkan variabel, memanggil fungsi yang diekspor, optimasi bytecode |
+| `Control` | Menyuntikkan variabel, menjalankan program (`lightvm_run`, `lightvm_embedded`), memanggil fungsi yang diekspor, mengompilasi bytecode, optimasi bytecode |
 | `Observe` | `lightvm_inspect` |
 | `Debug` | Membaca dan mengosongkan paniclog yang tersimpan |
 | `Unsafe` | `lightvm_halt` |

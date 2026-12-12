@@ -9,7 +9,7 @@ Load takes bytecode as JSON array text, run executes it and returns the result a
 
 :::
 
-A `NULL` options pointer runs with the defaults. Surrounding calls round out the lifecycle: `lightvm_provide` and `lightvm_provide_object` inject variables as JSON text (requires `Control`), `lightvm_embedded` runs the loaded bytecode and returns `{ value, outputs, halted }` as one JSON document, `lightvm_compile` writes the loaded bytecode to disk and returns the output path, `lightvm_info` returns version metadata, and `lightvm_halt` forces the running VM to stop (requires `Unsafe`).
+A `NULL` options pointer runs with the defaults. Surrounding calls round out the lifecycle: `lightvm_provide` and `lightvm_provide_object` inject variables as JSON text (requires `Control`), `lightvm_embedded` runs the loaded bytecode and returns `{ value, outputs, halted }` as one JSON document (or `NULL` when the run fails), `lightvm_compile` writes the loaded bytecode to disk and returns the output path, `lightvm_info` returns version metadata, and `lightvm_halt` requests a running VM to stop (requires `Unsafe` plus `unsafe_mode`); a failed halt is reported through `lightvm_last_error()`.
 
 ## Events And Callbacks
 `lightvm_on` registers a plain C function pointer plus a `user_data` slot:
@@ -37,7 +37,7 @@ Exporting bridges VM-side functions into your host. Two gates apply: the `export
 
 :::
 
-`lightvm_export` only builds a handle and validates lazily: `lightvm_export_is_function` reports 1 for a function and 0 for a variable, while the actual lookup happens on `lightvm_export_call`. Arguments are a JSON array or `NULL` for none, and the result is raw JSON text. Handles are tied to their VM: never call one after its `lightvm_free`.
+`lightvm_export` only stores the export name: `lightvm_export_is_function` reports 1 for a function and 0 for a variable by resolving that name against the VM at call time, so exports loaded after `lightvm_export` are visible, and the actual call or read happens on `lightvm_export_call`. Arguments are a JSON array or `NULL` for none, and the result is raw JSON text. Handles are tied to their VM: never call one after its `lightvm_free`.
 
 ## LTC Tools
 The toolchain functions convert between raw JSON bytecode and readable LTC assembly. `lightvm_tools_stringify_ltc`, `lightvm_tools_parse_ltc` and `lightvm_tools_parse_ltc_array` are stateless and take no handle. `lightvm_tools_optimize_bytecode` rebuilds a private optimizer from the source VM's tool state, so the source VM needs `Control`; its input may be the JSON array itself or a JSON string containing it. All four return owned strings.

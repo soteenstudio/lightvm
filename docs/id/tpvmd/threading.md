@@ -3,7 +3,7 @@ Slot error bersifat *thread-local*, satu-satunya jaminan lintas-*thread* yang di
 
 *   Berikan setiap `LightVM *` satu *thread* pemilik tunggal. Jika Anda harus membagikannya, bungkus setiap panggilan dalam disiplin penguncian eksternal bahasa Anda.
 *   Baca `lightvm_last_error()` pada *thread* yang gagal, segera setelah panggilan gagal, sebelum panggilan API lain pada *thread* itu.
-*   Callback berjalan pada *thread* VM; `user_data` adalah tanggung jawab Anda untuk membuatnya aman di batas tersebut.
+*   Callback berjalan pada *thread* yang melakukan panggilan yang memancarkannya, bukan pada *thread* pendengar khusus; `lightvm_halt` dari dalam callback hanya meminta event `Halt` untuk VM yang dibuat dengan `unsafe_mode` yang memberikan `Unsafe`. `user_data` adalah tanggung jawab Anda untuk membuatnya aman di batas tersebut.
 *   Jangan lepaskan handle dari *thread* berbeda selagi *thread* lain mungkin masih mengeksekusi di dalamnya.
 
 ::: warning

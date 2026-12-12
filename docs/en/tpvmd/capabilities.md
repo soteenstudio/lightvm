@@ -3,7 +3,7 @@ The VM is capability-based: every privileged operation checks the capability set
 
 | Capability | Gates |
 | --- | --- |
-| `Control` | Injecting variables, calling exported functions, bytecode optimization |
+| `Control` | Injecting variables, running programs (`lightvm_run`, `lightvm_embedded`), calling exported functions, compiling bytecode, bytecode optimization |
 | `Observe` | `lightvm_inspect` |
 | `Debug` | Reading and clearing the persisted paniclog |
 | `Unsafe` | `lightvm_halt` |
