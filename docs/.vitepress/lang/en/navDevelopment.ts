@@ -9,5 +9,9 @@ export const navDevelopment = {
       text: 'Pull Requests',
       link: 'https://github.com/soteenstudio/lightvm/pulls',
     },
+    {
+      text: 'TPVMD Guide',
+      link: '/tpvmd',
+    },
   ],
 };
