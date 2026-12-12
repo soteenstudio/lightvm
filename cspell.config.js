@@ -132,7 +132,11 @@ export default {
     'liblightvm',
     'rlib',
     'cdylib',
-    'debuginfo'
+    'debuginfo',
+    'vite',
+    'vitepress',
+    'coderabbit',
+    'commitlint'
   ],
   ignorePaths: [
     'node_modules/**',
