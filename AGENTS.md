@@ -69,7 +69,7 @@ Run whatever your change touches:
 
 - Rust changed: `cargo test --lib` must pass.
 - TypeScript changed: `pnpm typecheck` (plus `pnpm test:ts` when behavior changes).
-- Docs changed: `pnpm prettier` on the touched files, then `pnpm docs:build`.
+- Docs changed: `pnpm exec prettier --write <touched files>` (`pnpm prettier` formats the whole repo, not just the touched files), then `pnpm docs:build`.
 - Any non-docs file: `pnpm cspell` must report zero issues.
 - `pnpm docs:typecheck` currently fails with a pre-existing error in `docs/.vitepress/validate-i18n.ts` (TS2345); report it as pre-existing instead of fixing it as a side effect.
 
@@ -77,7 +77,7 @@ Run whatever your change touches:
 
 - Conventional commits are enforced by commitlint: subject at least 10 characters, sentence-case, lowercase scope.
 - The pre-commit hook runs `check:deps`, `cleaner`, `fix:imports`, and lint-staged (cspell on staged files, `cargo fmt` on Rust); `.husky/commit-msg` validates the message.
-- Builds and `cargo test` regenerate `ts/src/generated/**`. Restore unintended changes before committing: `git checkout -- ts/src/generated`.
+- Builds and `cargo test` regenerate `ts/src/generated/**`. Restore unintended changes from `HEAD` in both the index and the worktree before committing: `git restore --source=HEAD --staged --worktree -- ts/src/generated` (`git checkout --` only fixes the worktree, so already-staged content still gets committed).
 
 ## Related Files
 
