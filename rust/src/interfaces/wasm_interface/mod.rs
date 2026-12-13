@@ -13,6 +13,7 @@ use crate::interfaces::interface::LightVM;
 use crate::types::vmevent::VmEvent;
 use wasm_bindgen::prelude::*;
 
+mod enums;
 mod events;
 mod exports;
 mod lifecycle;
