@@ -19,7 +19,7 @@ You are an AI coding agent working inside the LightVM repository — whether tha
 | Path | Contents |
 | --- | --- |
 | `rust/src` | VM core: `vm/`, `codegen/`, `instructions/`, `modules/`, `types/`, `utils/` |
-| `rust/src/interfaces` | Public surfaces: `interface/` (shared core), `native_interface/` (Rust API), `napi_interface/` (Node), `wasm_interface.rs` (browser), `c_interface/` (C ABI) |
+| `rust/src/interfaces` | Public surfaces: `interface/` (shared core), `native_interface/` (Rust API), `napi_interface/` (Node), `wasm_interface/` (browser), `c_interface/` (C ABI) |
 | `ts/` | TypeScript package: `src/` wrappers, `tests/`, `src/generated/` codegen output (never hand-edit) |
 | `include/lightvm.h` | C header; must stay in sync with `rust/src/interfaces/c_interface` |
 | `docs/` | VitePress site: `en/` and `id/` pages, `examples/` snippets, `.vitepress/` config and i18n validator |

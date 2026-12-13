@@ -11,10 +11,8 @@
 use super::LightVM;
 use crate::codegen::compile::compile;
 use crate::modules::krates::has_nightly_opcodes::has_nightly_opcodes;
-#[cfg(not(feature = "wasm"))]
 use crate::modules::versions::get_versions;
 use crate::modules::vmerror::VMError;
-#[cfg(not(feature = "wasm"))]
 use crate::types::info_vm::InfoVM;
 use crate::types::{
   capability::Capability,
@@ -28,7 +26,6 @@ use smol_str::SmolStr;
 use std::sync::atomic::Ordering;
 
 impl LightVM {
-  #[cfg(not(feature = "wasm"))]
   pub fn info_internal(&mut self) -> InfoVM {
     get_versions()
   }
