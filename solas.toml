@@ -19,8 +19,11 @@ commands = ["clean", "header", "track"]
 desc = "Running unit tests on .rs files"
 commands = ["node ./scripts/test/test-rust.js"]
 [scripts.test-ts]
-desc = "Running unit tests on .ts file$"
+desc = "Running unit tests on .ts files"
 commands = ["node ./scripts/test/test-ts.js"]
+[scripts.test-install-ts]
+desc = "Running TypeScript install tests"
+commands = ["node .testings/test-install/napi.js"]
 
 # bench scripts
 [scripts.bench-rust]
@@ -36,15 +39,30 @@ desc = "Running tests for Rust interfaces"
 commands = ["solas run .testings/native.rs"]
 [scripts.testing-ts]
 desc = "Running tests for TypeScript interfaces"
-commands = ["node --enable-source-maps .testings/napi.js"]
+commands = ["node .testings/napi.js"]
 
 # build scripts
+[scripts.build]
+desc = "Build the TypeScript bundle with esbuild"
+commands = ["node ./esbuild.config.js"]
 [scripts.build-npm]
 desc = "Build NPM simulation package"
 commands = ["node ./scripts/build/build-npm.js --local"]
+[scripts.build-pack]
+desc = "Build the NPM package script"
+commands = ["node ./scripts/build/build-script.js"]
 [scripts.build-wasm]
 desc = "Build NPM simulation package (WASM)"
 commands = ["node ./scripts/build/build-wasm.js"]
+[scripts.build-wasm-pack]
+desc = "Build the WASM package with wasm-pack"
+commands = ["wasm-pack build --target web -- --features wasm"]
+[scripts.build-release]
+desc = "Build the release binary"
+commands = ["node ./scripts/build/build-binary.js --local --silent"]
+[scripts.build-debug]
+desc = "Build the debug binary"
+commands = ["node ./scripts/build/build-binary.js --local --debug --silent"]
 
 # utils scripts
 [scripts.check-deps]
@@ -52,25 +70,51 @@ desc = "Checking installed local dependencies"
 commands = ["node ./scripts/utils/check-deps.js"]
 [scripts.typecheck]
 desc = "Type checking"
-commands = ["tsc"]
+commands = ["npx tsc -p tsconfig.json"]
 [scripts.html-cleaner]
 desc = "Cleaning up HTML code"
 commands = ["node ./scripts/utils/html-cleaner.js"]
 [scripts.prettier]
 desc = "Formatting code"
-commands = ["npx prettier ./ts/**/*.ts --write"]
+commands = ["npx prettier ./ts/**/*.ts ./docs/**/*.md ./docs/**/*.ts --write"]
 [scripts.eslint]
 desc = "Auto cleaner"
 commands = ["npx eslint ./ts/**/*.ts --fix"]
-[script.prepare]
+[scripts.cspell]
+desc = "Checking spelling across the repository"
+commands = ["cspell lint **/*.{js,ts,rs,md} --gitignore --quiet --no-summary --exclude docs/**"]
+[scripts.fix-imports]
+desc = "Fixing imports in generated TypeScript files"
+commands = ["node ./scripts/utils/fix-imports.js"]
+[scripts.prepare]
 desc = "Prepare Husky"
-commands = ["npx husky"]
+commands = ["husky"]
 [scripts.cleaner]
 desc = "Delete unused files and folders"
 commands = ["node ./scripts/utils/cleaner.js"]
 [scripts.server]
 desc = "Running the WASM testing server"
 commands = ["node ./scripts/utils/server.js"]
+[scripts.prepublish-only]
+desc = "Checking the package before publishing"
+commands = ["node ./scripts/utils/check-publish-package.js"]
+[scripts.sync-docs]
+desc = "Synchronizing documentation"
+commands = ["node ./scripts/utils/sync-docs.js"]
+
+# docs scripts
+[scripts.docs-dev]
+desc = "Running the documentation dev server"
+commands = ["vitepress dev docs"]
+[scripts.docs-build]
+desc = "Building the documentation"
+commands = ["node ./scripts/utils/fetch-stats.js", "vitepress build docs"]
+[scripts.docs-preview]
+desc = "Previewing the documentation"
+commands = ["vitepress preview docs"]
+[scripts.docs-typecheck]
+desc = "Type checking the documentation"
+commands = ["npx tsc -p tsconfig.docs.json"]
 
 [copyright]
 license = "apache"
