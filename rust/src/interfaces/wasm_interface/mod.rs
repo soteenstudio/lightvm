@@ -42,9 +42,14 @@ fn parse_event_code(code: u32) -> Option<VmEvent> {
     _ => None,
   }
 }
+fn is_valid_event_code(code: f64) -> bool {
+  code.is_finite() && code.fract() == 0.0 && (0.0..=4.0).contains(&code)
+}
 fn parse_event_value(event_type: &JsValue) -> Result<VmEvent, JsValue> {
   if let Some(code) = event_type.as_f64() {
-    return parse_event_code(code as u32)
+    return is_valid_event_code(code)
+      .then_some(code as u32)
+      .and_then(parse_event_code)
       .ok_or_else(|| JsValue::from(js_sys::Error::new(&format!("Unknown event: {}", code))));
   }
   if let Some(name) = event_type.as_string() {
@@ -54,6 +59,18 @@ fn parse_event_value(event_type: &JsValue) -> Result<VmEvent, JsValue> {
   Err(JsValue::from(js_sys::Error::new(
     "Unknown event: expected a number (0-4) or an event name",
   )))
+}
+/// Serializes to plain JavaScript objects instead of ES `Map`s so payloads
+/// support napi-style property access (`result.value`, `data.event`, ...).
+fn to_js<T: serde::Serialize>(value: &T) -> Result<JsValue, JsValue> {
+  value
+    .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
+    .map_err(|e| {
+      JsValue::from(js_sys::Error::new(&format!(
+        "Wasm serialization failed: {}",
+        e
+      )))
+    })
 }
 #[wasm_bindgen(js_name = "LightVM")]
 pub struct WasmLightVM {

@@ -181,12 +181,7 @@ impl WasmLightVM {
         "vmerror": info.modules.vmerror,
       },
     });
-    serde_wasm_bindgen::to_value(&payload).map_err(|e| {
-      wasm_bindgen::JsValue::from(js_sys::Error::new(&format!(
-        "Wasm serialization failed: {}",
-        e
-      )))
-    })
+    super::to_js(&payload)
   }
   #[wasm_bindgen]
   pub fn load(&mut self, source: String) -> Result<(), JsValue> {
@@ -207,12 +202,7 @@ impl WasmLightVM {
         e
       )))
     })?;
-    serde_wasm_bindgen::to_value(&parsed).map_err(|e| {
-      wasm_bindgen::JsValue::from(js_sys::Error::new(&format!(
-        "Wasm serialization failed: {}",
-        e
-      )))
-    })
+    super::to_js(&parsed)
   }
   #[wasm_bindgen]
   pub fn provide(&mut self, name: String, value: JsValue) -> Result<(), JsValue> {
@@ -239,12 +229,7 @@ impl WasmLightVM {
         e
       )))
     })?;
-    serde_wasm_bindgen::to_value(&serde_val).map_err(|e| {
-      wasm_bindgen::JsValue::from(js_sys::Error::new(&format!(
-        "Wasm serialization failed: {}",
-        e
-      )))
-    })
+    super::to_js(&serde_val)
   }
   #[wasm_bindgen]
   pub fn halt(&mut self) -> Result<(), JsValue> {
@@ -287,11 +272,6 @@ impl WasmLightVM {
       "outputs": outputs,
       "halted": self.inner.should_halt.load(std::sync::atomic::Ordering::Relaxed)
     });
-    serde_wasm_bindgen::to_value(&res_json).map_err(|e| {
-      wasm_bindgen::JsValue::from(js_sys::Error::new(&format!(
-        "Wasm serialization failed: {}",
-        e
-      )))
-    })
+    super::to_js(&res_json)
   }
 }

@@ -22,7 +22,7 @@ impl WasmLightVM {
       .inner
       .on_internal(event, move |data: &VmEventData| {
         let this = JsValue::null();
-        let arg0 = serde_wasm_bindgen::to_value(&serde_json::json!({
+        let arg0 = super::to_js(&serde_json::json!({
           "event": data.event,
           "payload": data.payload,
         }))

@@ -83,6 +83,11 @@ impl WasmLightVM {
     explain: Option<bool>,
     hint: Option<bool>,
   ) -> Result<JsValue, JsValue> {
+    if cfg!(target_arch = "wasm32") {
+      return Err(JsValue::from(js_sys::Error::new(
+        "optimizeBytecode is not available in the WASM build",
+      )));
+    }
     let bytecode: serde_json::Value = serde_wasm_bindgen::from_value(bytecode).map_err(|e| {
       wasm_bindgen::JsValue::from(js_sys::Error::new(&format!(
         "Invalid input structure: {}",
@@ -137,12 +142,7 @@ impl WasmLightVM {
     let res_json = vm_instance
       .optimize_bytecode_typed(bytecode)
       .map_err(|e| wasm_bindgen::JsValue::from(js_sys::Error::new(&e.to_string())))?;
-    serde_wasm_bindgen::to_value(&res_json).map_err(|e| {
-      wasm_bindgen::JsValue::from(js_sys::Error::new(&format!(
-        "Wasm serialization failed: {}",
-        e
-      )))
-    })
+    super::to_js(&res_json)
   }
   #[wasm_bindgen]
   pub fn bench(
@@ -154,6 +154,11 @@ impl WasmLightVM {
     samples: Option<u32>,
     target_time: Option<u32>,
   ) -> Result<(), JsValue> {
+    if cfg!(target_arch = "wasm32") {
+      return Err(JsValue::from(js_sys::Error::new(
+        "bench is not available in the WASM build",
+      )));
+    }
     if let Some(s) = samples
       && s == 0
     {
@@ -263,6 +268,11 @@ impl WasmLightVMTools {
 impl WasmLightVMTools {
   #[wasm_bindgen(js_name = "optimizeBytecode")]
   pub fn optimize_bytecode(&self, bytecode: JsValue) -> Result<JsValue, JsValue> {
+    if cfg!(target_arch = "wasm32") {
+      return Err(JsValue::from(js_sys::Error::new(
+        "optimizeBytecode is not available in the WASM build",
+      )));
+    }
     let input_json: serde_json::Value = serde_wasm_bindgen::from_value(bytecode).map_err(|e| {
       wasm_bindgen::JsValue::from(js_sys::Error::new(&format!(
         "Invalid input structure: {}",
@@ -273,12 +283,7 @@ impl WasmLightVMTools {
     let res_json = vm_instance
       .optimize_bytecode_typed(input_json)
       .map_err(|e| wasm_bindgen::JsValue::from(js_sys::Error::new(&e.to_string())))?;
-    serde_wasm_bindgen::to_value(&res_json).map_err(|e| {
-      wasm_bindgen::JsValue::from(js_sys::Error::new(&format!(
-        "Wasm serialization failed: {}",
-        e
-      )))
-    })
+    super::to_js(&res_json)
   }
   #[wasm_bindgen(js_name = "stringifyLtc")]
   pub fn stringify_ltc(&self, json: JsValue) -> Result<String, JsValue> {

@@ -76,6 +76,16 @@ fn numeric_event_codes_are_supported() {
   assert_eq!(parse_event_code(5), None);
 }
 #[test]
+fn invalid_numeric_event_codes_are_rejected() {
+  assert!(is_valid_event_code(0.0));
+  assert!(is_valid_event_code(4.0));
+  assert!(!is_valid_event_code(2.9));
+  assert!(!is_valid_event_code(-1.0));
+  assert!(!is_valid_event_code(5.0));
+  assert!(!is_valid_event_code(f64::NAN));
+  assert!(!is_valid_event_code(f64::INFINITY));
+}
+#[test]
 fn tools_optimizer_typed_output_matches_string_boundary() {
   let bytecode = serde_json::json!([["stop"]]);
   let vm = vm_with_control_capability();

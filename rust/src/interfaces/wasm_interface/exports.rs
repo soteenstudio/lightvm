@@ -48,12 +48,7 @@ impl WasmLightVM {
         } else {
           result_payload
         };
-        serde_wasm_bindgen::to_value(&unwrapped_value).map_err(|e| {
-          wasm_bindgen::JsValue::from(js_sys::Error::new(&format!(
-            "Wasm serialization failed: {}",
-            e
-          )))
-        })
+        super::to_js(&unwrapped_value)
       } else {
         Err(wasm_bindgen::JsValue::from(js_sys::Error::new(
           parsed["message"].as_str().unwrap_or("Unknown Error"),
@@ -81,12 +76,7 @@ impl WasmLightVM {
       } else {
         parsed
       };
-      serde_wasm_bindgen::to_value(&unwrapped_value).map_err(|e| {
-        wasm_bindgen::JsValue::from(js_sys::Error::new(&format!(
-          "Wasm serialization failed: {}",
-          e
-        )))
-      })
+      super::to_js(&unwrapped_value)
     }
   }
 }

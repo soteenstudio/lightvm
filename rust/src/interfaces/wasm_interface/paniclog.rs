@@ -40,12 +40,7 @@ impl WasmLightVM {
           e
         )))
       })?;
-      serde_wasm_bindgen::to_value(&parsed).map_err(|e| {
-        wasm_bindgen::JsValue::from(js_sys::Error::new(&format!(
-          "Wasm serialization failed: {}",
-          e
-        )))
-      })
+      super::to_js(&parsed)
     }
   }
   /// Clears all persisted paniclog records.
