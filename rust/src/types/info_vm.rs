@@ -8,7 +8,6 @@
  * http://www.apache.org/licenses/LICENSE-2.0
  */
 
-#![cfg(not(feature = "wasm"))]
 use crate::types::module_versions::ModuleVersions;
 #[derive(Debug)]
 pub struct InfoVM {

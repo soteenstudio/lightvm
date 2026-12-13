@@ -8,11 +8,12 @@
  * http://www.apache.org/licenses/LICENSE-2.0
  */
 
-#![cfg(not(feature = "wasm"))]
 use crate::modules::dying::colors::*;
 use crate::types::{info_vm::InfoVM, module_versions::ModuleVersions};
+#[cfg(not(target_arch = "wasm32"))]
 use serde::Deserialize;
 use std::fmt;
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Deserialize)]
 struct GitHubRelease {
   tag_name: String,
@@ -53,6 +54,7 @@ fn humanize_version(raw_version: &str) -> String {
   }
   raw_version.to_string()
 }
+#[cfg(not(target_arch = "wasm32"))]
 fn fetch_latest_github_version() -> Option<String> {
   let url = "https://api.github.com/repos/soteenstudio/lightvm/releases?per_page=1";
   let mut response = ureq::get(url)
@@ -72,7 +74,10 @@ fn fetch_latest_github_version() -> Option<String> {
   Some(version)
 }
 pub fn get_versions() -> InfoVM {
+  #[cfg(not(target_arch = "wasm32"))]
   let github_latest = fetch_latest_github_version();
+  #[cfg(target_arch = "wasm32")]
+  let github_latest: Option<String> = None;
   InfoVM {
     name: env!("CARGO_PKG_NAME").to_string(),
     version: env!("CARGO_PKG_VERSION").to_string(),
