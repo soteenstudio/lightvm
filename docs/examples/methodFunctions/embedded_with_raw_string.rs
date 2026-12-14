@@ -1,8 +1,8 @@
 use lightvm::LightVM;
-use lightvm::{vmconfig::VmConfig, capability::Capability};
+use lightvm::types::{capability::Capability, vmconfig::VmConfig};
 
 fn main() {
-  let vm = LightVM::new(VmConfig {
+  let mut vm = LightVM::new(VmConfig {
     caps: vec![Capability::Control, Capability::Observe],
     ..Default::default()
   });

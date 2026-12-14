@@ -24,5 +24,5 @@ In **Rust**, the `export` method is used to map VM-side functions to Rust-callab
 :::
 
 ::: info
-**Capability Required**: `Control`
+**Capability Required**: `Control` for functions and `Observe` for variables
 :::

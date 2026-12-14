@@ -24,5 +24,5 @@ Dalam **Rust**, metode `export` digunakan untuk memetakan fungsi sisi VM ke anta
 :::
 
 ::: info
-**Kapabilitas yang Dibutuhkan**: `Control`
+**Kapabilitas yang Dibutuhkan**: `Control` untuk fungsi dan `Observe` untuk variabel
 :::

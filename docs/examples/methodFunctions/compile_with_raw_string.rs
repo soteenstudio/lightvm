@@ -8,7 +8,7 @@ use lightvm::types::{
 };
 
 fn main() {
-  let vm = LightVM::new(VmConfig {
+  let mut vm = LightVM::new(VmConfig {
     caps: vec![Capability::Control],
     ..Default::default()
   });
