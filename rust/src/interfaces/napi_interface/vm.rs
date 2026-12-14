@@ -94,7 +94,18 @@ impl NodeLightVM {
           .allowed_imports
           .unwrap_or_else(|| vec!["math".into(), "time".into(), "utils".into()]),
         unsafe_mode: security_config.unsafe_mode.unwrap_or(false),
-        time_budget: TimeBudget::Cheap,
+        time_budget: match security_config.time_budget {
+          Some(0) => TimeBudget::Cheap,
+          Some(1) => TimeBudget::Normal,
+          Some(2) => TimeBudget::Expensive,
+          Some(value) => {
+            return Err(into_napi_error(system_error(format!(
+              "Unknown time budget: {}",
+              value
+            ))));
+          }
+          None => TimeBudget::Cheap,
+        },
         nightly: runtime_config.nightly.unwrap_or(false),
         backtrace: error_options.backtrace.unwrap_or(false),
         explain: error_options.explain.unwrap_or(false),

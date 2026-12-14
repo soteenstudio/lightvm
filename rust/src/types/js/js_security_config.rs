@@ -33,4 +33,6 @@ pub struct JSSecurityConfig {
   pub allowed_imports: Option<Vec<String>>,
   #[ts(rename = "unsafeMode")]
   pub unsafe_mode: Option<bool>,
+  #[ts(rename = "timeBudget")]
+  pub time_budget: Option<u32>,
 }
