@@ -25,6 +25,7 @@ fn main() {
   let optimized = tools.optimize_bytecode(raw);
   vm.load(optimized.clone());
 
+  // AArch64 output needs an AArch64 host or a cross toolchain to assemble.
   vm.compile(CompileConfig {
     target_arch: TargetArch::AArch64,
     file_type: FileType::Binary,

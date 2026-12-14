@@ -6,6 +6,6 @@ const vm = new LightVM({
 
 vm.load('[["stop"]]');
 vm.halt();
-vm.run(); // will not be executed
+vm.run(); // starts, but stops before executing any bytecode
 
 console.log('The VM has been terminated.');

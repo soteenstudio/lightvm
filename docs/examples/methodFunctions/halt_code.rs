@@ -9,7 +9,7 @@ fn main() {
 
   vm.load(r#"[["stop"]]"#);
   vm.halt();
-  vm.run(None); // will not be executed
+  vm.run(None); // starts, but stops before executing any bytecode
 
   println!("The VM has been terminated.");
 }

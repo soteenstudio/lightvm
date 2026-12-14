@@ -6,15 +6,14 @@ fn main() {
     caps: vec![Capability::Control, Capability::Observe],
     ..Default::default()
   });
-  let tools = vm.tools();
 
   let raw = r#"[
     ["push", 42],
     ["stop"]
   ]"#;
 
-  let optimized = tools.optimize_bytecode(raw);
-  vm.load(optimized.clone());
+  // Not optimized: the dead-store pass would drop the value embedded() returns.
+  vm.load(raw);
 
   let result = vm.embedded();
 
