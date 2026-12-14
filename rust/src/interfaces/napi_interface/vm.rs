@@ -95,16 +95,18 @@ impl NodeLightVM {
           .unwrap_or_else(|| vec!["math".into(), "time".into(), "utils".into()]),
         unsafe_mode: security_config.unsafe_mode.unwrap_or(false),
         time_budget: match security_config.time_budget {
-          Some(0) => TimeBudget::Cheap,
-          Some(1) => TimeBudget::Normal,
-          Some(2) => TimeBudget::Expensive,
-          Some(value) => {
-            return Err(into_napi_error(system_error(format!(
-              "Unknown time budget: {}",
-              value
-            ))));
-          }
-          None => TimeBudget::Cheap,
+          None | Some(serde_json::Value::Null) => TimeBudget::Cheap,
+          Some(value) => match value.as_f64() {
+            Some(0.0) => TimeBudget::Cheap,
+            Some(1.0) => TimeBudget::Normal,
+            Some(2.0) => TimeBudget::Expensive,
+            _ => {
+              return Err(into_napi_error(system_error(format!(
+                "Unknown time budget: {}",
+                value
+              ))));
+            }
+          },
         },
         nightly: runtime_config.nightly.unwrap_or(false),
         backtrace: error_options.backtrace.unwrap_or(false),
