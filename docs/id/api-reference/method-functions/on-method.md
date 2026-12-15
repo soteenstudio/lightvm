@@ -17,7 +17,7 @@ Untuk **TypeScript**, metode `on` memungkinkan Anda untuk melampirkan pendengar 
 :::
 
 ::: info Pengiriman Sinkron
-Dalam **TypeScript** dan **Rust**, listener berjalan secara sinkron selama panggilan pemicu (`run`, `compile`, atau `halt`) masih berlangsung, sehingga skrip sekali-jalan mencetak setiap peristiwa sebelum keluar. Exception yang dilempar oleh listener **TypeScript** merambat keluar dari panggilan yang memicunya.
+Dalam **TypeScript** dan **Rust**, listener berjalan secara sinkron selama panggilan pemicu (`run`, `compile`, atau `halt`) masih berlangsung, sehingga skrip sekali-jalan mencetak setiap peristiwa sebelum keluar. Exception yang dilempar oleh listener **TypeScript** merambat keluar dari panggilan yang memicunya jika operasinya berhasil; jika operasinya sendiri gagal, error operasi tersebut yang diterima pemanggil, sedangkan exception listener dicetak ke stderr.
 :::
 
 ## Menggunakan Rust

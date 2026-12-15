@@ -17,7 +17,7 @@ For **TypeScript**, the `on` method allows you to attach event listeners that ex
 :::
 
 ::: info Synchronous Delivery
-In **TypeScript** and **Rust**, listeners run synchronously while the triggering call (`run`, `compile`, or `halt`) is still executing, so a one-shot script prints every event before it exits. An exception thrown by a **TypeScript** listener propagates out of the call that triggered it.
+In **TypeScript** and **Rust**, listeners run synchronously while the triggering call (`run`, `compile`, or `halt`) is still executing, so a one-shot script prints every event before it exits. An exception thrown by a **TypeScript** listener propagates out of the call that triggered it when the operation succeeds; if the operation itself fails, its error reaches the caller instead and the listener exception is printed to stderr.
 :::
 
 ## Using Rust
