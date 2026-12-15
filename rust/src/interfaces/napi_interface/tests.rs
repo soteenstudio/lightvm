@@ -132,6 +132,7 @@ fn optimizer_binding_returns_typed_json_value() {
   .expect("expected a VM");
   let expected = expected_vm
     .inner
+    .borrow_mut()
     .optimize_bytecode_internal(bytecode)
     .expect("expected optimized bytecode");
   assert_eq!(
@@ -141,7 +142,7 @@ fn optimizer_binding_returns_typed_json_value() {
 }
 #[test]
 fn invalid_compile_options_use_vm_error_display() {
-  let mut vm = NodeLightVM::napi_new(VmNapiConfig::default()).expect("expected a VM");
+  let vm = NodeLightVM::napi_new(VmNapiConfig::default()).expect("expected a VM");
   let arch_error = vm
     .compile(99, 0, "output".to_string())
     .expect_err("expected an architecture error");
@@ -170,8 +171,8 @@ fn invalid_ltc_uses_vm_error_display() {
 fn valid_calls_keep_existing_return_values() {
   let mut vm = NodeLightVM::napi_new(VmNapiConfig::default()).expect("expected a VM");
   vm.set_time_budget(1).expect("expected a valid budget");
-  assert_eq!(vm.inner.time_budget, TimeBudget::Normal);
-  assert_eq!(vm.inner.max_ticks, 1_000_000);
+  assert_eq!(vm.inner.borrow().time_budget, TimeBudget::Normal);
+  assert_eq!(vm.inner.borrow().max_ticks, 1_000_000);
   assert_eq!(
     NodeLightVM::napi_parse_ltc("stop;".to_string()).expect("expected valid LTC"),
     r#"[["stop"]]"#
@@ -228,11 +229,11 @@ fn diagnostic_links_can_be_configured_and_updated() {
     ..Default::default()
   })
   .expect("expected a VM");
-  assert!(!vm.inner.diagnostic_links);
+  assert!(!vm.inner.borrow().diagnostic_links);
   vm.with_diagnostic_links(true)
     .expect("expected the setting to update");
-  assert!(vm.inner.diagnostic_links);
+  assert!(vm.inner.borrow().diagnostic_links);
   vm.with_diagnostic_links(false)
     .expect("expected the setting to update");
-  assert!(!vm.inner.diagnostic_links);
+  assert!(!vm.inner.borrow().diagnostic_links);
 }

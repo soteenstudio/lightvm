@@ -24,14 +24,25 @@ use crate::types::{
 };
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
+use std::cell::RefCell;
+use std::ptr;
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 #[napi(js_name = "LightVM")]
 pub struct NodeLightVM {
-  pub(super) inner: LightVM,
+  pub(super) inner: RefCell<LightVM>,
   listener_error: Arc<Mutex<Option<Error>>>,
+  /// Events emitted while an operation runs are queued here and delivered
+  /// after the VM borrow is released, so listeners may call back into the
+  /// instance (for example `inspect()`) without tripping the napi borrow
+  /// guard or the `RefCell`.
+  pending_events: Arc<Mutex<Vec<(Arc<FunctionRef<String, ()>>, String)>>>,
+  /// The env that owns the registered listener references. Set by `on`,
+  /// where listeners are registered; a queued event only exists when a
+  /// listener has been registered, so the env is always available then.
+  listener_env: AtomicUsize,
 }
 #[napi]
 impl NodeLightVM {
@@ -72,7 +83,7 @@ impl NodeLightVM {
       }
     }
     Ok(Self {
-      inner: LightVM {
+      inner: RefCell::new(LightVM {
         bytecode: Vec::new(),
         listeners: AHashMap::new(),
         caps: caps_set,
@@ -114,48 +125,50 @@ impl NodeLightVM {
         explain: error_options.explain.unwrap_or(false),
         hint: error_options.hint.unwrap_or(true),
         diagnostic_links: error_options.diagnostic_links.unwrap_or(true),
-      },
+      }),
       listener_error: Arc::new(Mutex::new(None)),
+      pending_events: Arc::new(Mutex::new(Vec::new())),
+      listener_env: AtomicUsize::new(0),
     })
   }
   #[napi(js_name = "setMaxIo")]
   pub fn set_max_io(&mut self, value: u32) -> Result<()> {
-    self.inner.max_io = value as usize;
+    self.inner.get_mut().max_io = value as usize;
     Ok(())
   }
   #[napi(js_name = "setMaxImport")]
   pub fn set_max_import(&mut self, value: u32) -> Result<()> {
-    self.inner.max_import = value as usize;
+    self.inner.get_mut().max_import = value as usize;
     Ok(())
   }
   #[napi(js_name = "setMaxAlloc")]
   pub fn set_max_alloc(&mut self, value: u32) -> Result<()> {
-    self.inner.max_alloc = value as usize;
+    self.inner.get_mut().max_alloc = value as usize;
     Ok(())
   }
   #[napi(js_name = "setMaxCall")]
   pub fn set_max_call(&mut self, value: u32) -> Result<()> {
-    self.inner.max_call = value as usize;
+    self.inner.get_mut().max_call = value as usize;
     Ok(())
   }
   #[napi(js_name = "setMaxJump")]
   pub fn set_max_jump(&mut self, value: u32) -> Result<()> {
-    self.inner.max_jump = value as usize;
+    self.inner.get_mut().max_jump = value as usize;
     Ok(())
   }
   #[napi(js_name = "setMaxTicks")]
   pub fn set_max_ticks(&mut self, value: u32) -> Result<()> {
-    self.inner.max_ticks = value as u64;
+    self.inner.get_mut().max_ticks = value as u64;
     Ok(())
   }
   #[napi(js_name = "setMaxStackSize")]
   pub fn set_max_stack_size(&mut self, value: u32) -> Result<()> {
-    self.inner.max_stack_size = value as usize;
+    self.inner.get_mut().max_stack_size = value as usize;
     Ok(())
   }
   #[napi(js_name = "setAllowedImports")]
   pub fn set_allowed_imports(&mut self, value: Vec<String>) -> Result<()> {
-    self.inner.allowed_imports = value;
+    self.inner.get_mut().allowed_imports = value;
     Ok(())
   }
   #[napi(js_name = "setTimeBudget")]
@@ -171,42 +184,50 @@ impl NodeLightVM {
         ))));
       }
     };
-    self.inner.time_budget = budget;
+    self.inner.get_mut().time_budget = budget;
     Ok(())
   }
   #[napi(js_name = "withUnsafeMode")]
   pub fn with_unsafe_mode(&mut self, enabled: bool) -> Result<()> {
-    self.inner.unsafe_mode = enabled;
+    self.inner.get_mut().unsafe_mode = enabled;
     Ok(())
   }
   #[napi(js_name = "withNightly")]
   pub fn with_nightly(&mut self, enabled: bool) -> Result<()> {
-    self.inner.nightly = enabled;
+    self.inner.get_mut().nightly = enabled;
     Ok(())
   }
   #[napi(js_name = "withBacktrace")]
   pub fn with_backtrace(&mut self, enabled: bool) -> Result<()> {
-    self.inner.backtrace = enabled;
+    self.inner.get_mut().backtrace = enabled;
     Ok(())
   }
   #[napi(js_name = "withExplain")]
   pub fn with_explain(&mut self, enabled: bool) -> Result<()> {
-    self.inner.explain = enabled;
+    self.inner.get_mut().explain = enabled;
     Ok(())
   }
   #[napi(js_name = "withHint")]
   pub fn with_hint(&mut self, enabled: bool) -> Result<()> {
-    self.inner.hint = enabled;
+    self.inner.get_mut().hint = enabled;
     Ok(())
   }
   #[napi(js_name = "withDiagnosticLinks")]
   pub fn with_diagnostic_links(&mut self, enabled: bool) -> Result<()> {
-    self.inner.diagnostic_links = enabled;
+    self.inner.get_mut().diagnostic_links = enabled;
     Ok(())
   }
   #[napi]
-  pub fn info(&mut self) -> Result<JSInfoVM> {
-    let info_vm = self.inner.info_internal();
+  pub fn info(&self) -> Result<JSInfoVM> {
+    let info_vm = self
+      .inner
+      .try_borrow_mut()
+      .map_err(|_| {
+        into_napi_error(system_error(
+          "The VM is already borrowing its state for another operation",
+        ))
+      })?
+      .info_internal();
     Ok(JSInfoVM {
       name: info_vm.name,
       version: info_vm.version,
@@ -225,18 +246,30 @@ impl NodeLightVM {
   }
   #[napi]
   pub fn load(&mut self, source: String) -> Result<()> {
-    self.inner.load_internal(source).map_err(into_napi_error)
+    self
+      .inner
+      .get_mut()
+      .load_internal(source)
+      .map_err(into_napi_error)
   }
   #[napi]
-  pub fn run(&mut self) -> Result<serde_json::Value> {
-    let primary = self.inner.run_internal(None).map_err(into_napi_error);
+  pub fn run(&self) -> Result<serde_json::Value> {
+    let primary = {
+      let mut inner = self.inner.try_borrow_mut().map_err(|_| {
+        into_napi_error(system_error(
+          "The VM is already borrowing its state for another operation",
+        ))
+      })?;
+      inner.run_internal(None).map_err(into_napi_error)
+    };
+    self.drain_events();
     let raw_json = self.resolve_listener_error(primary)?;
     serde_json::from_str(&raw_json)
       .map_err(|e| into_napi_error(system_error(format!("Failed to parse VM result: {}", e))))
   }
   #[napi]
   pub fn compile(
-    &mut self,
+    &self,
     target_arch: u32,
     file_type: u32,
     path: String,
@@ -265,7 +298,15 @@ impl NodeLightVM {
       file_type: ftype,
       path: &path,
     };
-    let primary = self.inner.compile_internal(config).map_err(into_napi_error);
+    let primary = {
+      let mut inner = self.inner.try_borrow_mut().map_err(|_| {
+        into_napi_error(system_error(
+          "The VM is already borrowing its state for another operation",
+        ))
+      })?;
+      inner.compile_internal(config).map_err(into_napi_error)
+    };
+    self.drain_events();
     self.resolve_listener_error(primary)?;
     let output_path = if matches!(ftype, FileType::Assembly) {
       if path.ends_with(".s") {
@@ -285,12 +326,18 @@ impl NodeLightVM {
   pub fn provide(&mut self, name: String, value: serde_json::Value) -> Result<()> {
     self
       .inner
+      .get_mut()
       .provide_internal(name.into(), value)
       .map_err(into_napi_error)
   }
   #[napi]
   pub fn inspect(&self) -> Result<serde_json::Value> {
-    let json_str = match self.inner.inspect_internal().map_err(into_napi_error) {
+    let json_str = match self
+      .inner
+      .borrow()
+      .inspect_internal()
+      .map_err(into_napi_error)
+    {
       Ok(value) => value,
       Err(e) => return Err(e),
     };
@@ -313,6 +360,7 @@ impl NodeLightVM {
   pub fn paniclog(&self) -> Result<serde_json::Value> {
     let records = self
       .inner
+      .borrow()
       .list_paniclog_internal()
       .map_err(into_napi_error)?;
     parse_paniclog(&records)
@@ -329,16 +377,25 @@ impl NodeLightVM {
   pub fn clear_paniclog(&self) -> Result<()> {
     self
       .inner
+      .borrow()
       .clear_paniclog_internal()
       .map_err(into_napi_error)
   }
   #[napi]
-  pub fn halt(&mut self) -> Result<()> {
-    let primary = self.inner.halt_internal().map_err(into_napi_error);
+  pub fn halt(&self) -> Result<()> {
+    let primary = {
+      let mut inner = self.inner.try_borrow_mut().map_err(|_| {
+        into_napi_error(system_error(
+          "The VM is already borrowing its state for another operation",
+        ))
+      })?;
+      inner.halt_internal().map_err(into_napi_error)
+    };
+    self.drain_events();
     self.resolve_listener_error(primary)
   }
   #[napi]
-  pub fn on(&mut self, env: Env, event_type: u32, callback: Function<String, ()>) -> Result<()> {
+  pub fn on(&self, env: Env, event_type: u32, callback: Function<String, ()>) -> Result<()> {
     use crate::interfaces::interface::VmEventData;
     use crate::types::vmevent::VmEvent;
     let event = match event_type {
@@ -354,50 +411,50 @@ impl NodeLightVM {
         ))));
       }
     };
-    let function_ref = callback.create_ref()?;
-    let raw_env = env.raw() as usize;
-    let listener_error = Arc::clone(&self.listener_error);
+    let function_ref = Arc::new(callback.create_ref()?);
+    self
+      .listener_env
+      .store(env.raw() as usize, Ordering::Relaxed);
+    let pending_events = Arc::clone(&self.pending_events);
+    let listener = Arc::clone(&function_ref);
+    // The callback reference is owned by this registration; emitting queues
+    // the event instead of calling into JavaScript while the VM state is
+    // still borrowed. `drain_events` delivers it once the borrow is gone.
     self
       .inner
+      .borrow_mut()
       .on_internal(event, move |data: &VmEventData| {
         let payload = serde_json::json!({
             "event": data.event,
             "payload": data.payload,
         })
         .to_string();
-        // Events only fire inside napi calls, so this runs on the JS thread
-        // that owns `raw_env` and the callback reference.
-        let env = Env::from_raw(raw_env as napi::sys::napi_env);
-        let called = function_ref
-          .borrow_back(&env)
-          .and_then(|function| function.call(payload));
-        if let Err(error) = called {
-          let mut slot = listener_error
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-          if slot.is_none() {
-            *slot = Some(error);
-          }
-        }
+        pending_events
+          .lock()
+          .unwrap_or_else(|poisoned| poisoned.into_inner())
+          .push((Arc::clone(&listener), payload));
       })
       .map_err(|e| into_napi_error(system_error(e)))?;
     Ok(())
   }
   #[napi]
-  pub fn embedded(&mut self) -> Result<serde_json::Value> {
+  pub fn embedded(&self) -> Result<serde_json::Value> {
     let primary = (|| -> Result<serde_json::Value> {
-      self
-        .inner
-        .clear_outputs_internal()
-        .map_err(into_napi_error)?;
-      let raw_result = self
-        .inner
+      let mut inner = self.inner.try_borrow_mut().map_err(|_| {
+        into_napi_error(system_error(
+          "The VM is already borrowing its state for another operation",
+        ))
+      })?;
+      inner.clear_outputs_internal().map_err(into_napi_error)?;
+      let raw_result = inner
         .run_internal(Some(crate::types::value::RunOptions {
           capture_return: true,
           ..Default::default()
         }))
         .map_err(into_napi_error)?;
-      let outputs = self.inner.get_outputs_internal().map_err(into_napi_error)?;
+      let outputs = inner.get_outputs_internal().map_err(into_napi_error)?;
+      let halted = inner.should_halt.load(std::sync::atomic::Ordering::Relaxed);
+      drop(inner);
       let result: serde_json::Value = serde_json::from_str(&raw_result)
         .map_err(|error| into_napi_error(system_error(error.to_string())))?;
       let value = result
@@ -409,23 +466,24 @@ impl NodeLightVM {
       Ok(serde_json::json!({
         "value": value,
         "outputs": outputs,
-        "halted": self.inner.should_halt.load(std::sync::atomic::Ordering::Relaxed)
+        "halted": halted
       }))
     })();
+    self.drain_events();
     self.resolve_listener_error(primary)
   }
   #[napi(js_name = "callExport")]
-  pub fn call_export(
-    &mut self,
-    name: String,
-    args: serde_json::Value,
-  ) -> Result<serde_json::Value> {
+  pub fn call_export(&self, name: String, args: serde_json::Value) -> Result<serde_json::Value> {
     let primary = (|| -> Result<serde_json::Value> {
+      let mut inner = self.inner.try_borrow_mut().map_err(|_| {
+        into_napi_error(system_error(
+          "The VM is already borrowing its state for another operation",
+        ))
+      })?;
       let target_name = name.clone();
-      let is_function = self.inner.functions.contains_key(target_name.as_str());
+      let is_function = inner.functions.contains_key(target_name.as_str());
       if is_function {
-        let raw_result = match self
-          .inner
+        let raw_result = match inner
           .call_exported_internal(target_name, args)
           .map_err(into_napi_error)
         {
@@ -465,8 +523,7 @@ impl NodeLightVM {
           )))
         }
       } else {
-        let raw_result = match self
-          .inner
+        let raw_result = match inner
           .var_exported_internal(target_name)
           .map_err(into_napi_error)
         {
@@ -491,6 +548,7 @@ impl NodeLightVM {
         }
       }
     })();
+    self.drain_events();
     self.resolve_listener_error(primary)
   }
   #[napi(js_name = "blackBox")]
@@ -521,7 +579,7 @@ impl NodeLightVM {
         )));
       }
     }
-    let mut bench_obj = match self.inner.bench(&name).map_err(into_napi_error) {
+    let mut bench_obj = match self.inner.borrow().bench(&name).map_err(into_napi_error) {
       Ok(value) => value,
       Err(e) => return Err(e),
     };
@@ -596,6 +654,7 @@ impl NodeLightVM {
     let is_backtrace = backtrace.unwrap_or(false);
     let is_explain = explain.unwrap_or(false);
     let is_hint = hint.unwrap_or(true);
+    let inner = self.inner.borrow();
     let mut vm_instance = LightVM::new_node(
       SecurityConfig {
         max_io: is_max_io,
@@ -607,16 +666,15 @@ impl NodeLightVM {
         max_stack_size: is_max_stack_size,
         allowed_imports: is_allowed_imports,
         unsafe_mode: is_unsafe_mode,
-        time_budget: self.inner.time_budget,
+        time_budget: inner.time_budget,
       },
       is_nightly,
       is_backtrace,
       is_explain,
       is_hint,
-      self.inner.diagnostic_links,
+      inner.diagnostic_links,
     );
-    vm_instance.caps = self
-      .inner
+    vm_instance.caps = inner
       .caps
       .iter()
       .filter_map(|cap| match cap {
@@ -626,6 +684,7 @@ impl NodeLightVM {
         Capability::Unsafe => Some(Capability::Unsafe),
       })
       .collect();
+    drop(inner);
     vm_instance
       .optimize_bytecode_typed(bytecode)
       .map_err(into_napi_error)
@@ -643,7 +702,98 @@ impl NodeLightVM {
     LightVM::parse_ltc_array_internal(code).map_err(into_napi_error)
   }
 }
+/// Calls a listener while retaining whatever value it throws. `Function::call`
+/// converts a thrown value through `Error::from(Unknown)`, and that conversion
+/// rejects primitives on Node-API < 10, collapsing `throw "sentinel"` into
+/// `InvalidArg: Create Error reference failed` and losing the value.
+fn call_listener(function: &Function<String, ()>, env: &Env, payload: String) -> Result<()> {
+  use napi::JsValue;
+  use napi::sys;
+  let env_raw = env.raw();
+  let mut raw_this = ptr::null_mut();
+  let mut raw_payload = ptr::null_mut();
+  let mut raw_return = ptr::null_mut();
+  unsafe {
+    let status = sys::napi_get_undefined(env_raw, &mut raw_this);
+    if status != sys::Status::napi_ok {
+      return Err(Error::new(
+        Status::from(status),
+        "Get undefined value failed".to_owned(),
+      ));
+    }
+    let status = sys::napi_create_string_utf8(
+      env_raw,
+      payload.as_ptr().cast(),
+      payload.len() as isize,
+      &mut raw_payload,
+    );
+    if status != sys::Status::napi_ok {
+      return Err(Error::new(
+        Status::from(status),
+        "Create payload string failed".to_owned(),
+      ));
+    }
+    let status = sys::napi_call_function(
+      env_raw,
+      raw_this,
+      function.raw(),
+      1,
+      &raw_payload,
+      &mut raw_return,
+    );
+    match status {
+      sys::Status::napi_ok => Ok(()),
+      sys::Status::napi_pending_exception => {
+        let mut thrown = ptr::null_mut();
+        assert_eq!(
+          sys::napi_get_and_clear_last_exception(env_raw, &mut thrown),
+          sys::Status::napi_ok
+        );
+        Err(Error::from_unknown_without_coercion(
+          Unknown::from_raw_unchecked(env_raw, thrown),
+        ))
+      }
+      other => Err(Error::new(
+        Status::from(other),
+        "Call listener failed".to_owned(),
+      )),
+    }
+  }
+}
 impl NodeLightVM {
+  /// Delivers queued listener events. The VM state borrow has already been
+  /// released by the caller, so a listener may call back into this instance
+  /// (`inspect()`, `info()`, ...) without tripping the napi borrow guard.
+  fn drain_events(&self) {
+    loop {
+      let batch: Vec<(Arc<FunctionRef<String, ()>>, String)> = {
+        let mut queue = self
+          .pending_events
+          .lock()
+          .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if queue.is_empty() {
+          break;
+        }
+        std::mem::take(&mut *queue)
+      };
+      // A queued event implies `on` ran, which stored the owning env.
+      let env = Env::from_raw(self.listener_env.load(Ordering::Relaxed) as napi::sys::napi_env);
+      for (callback, payload) in batch {
+        let called = callback
+          .borrow_back(&env)
+          .and_then(|function| call_listener(&function, &env, payload));
+        if let Err(error) = called {
+          let mut slot = self
+            .listener_error
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+          if slot.is_none() {
+            *slot = Some(error);
+          }
+        }
+      }
+    }
+  }
   /// Takes the first listener exception recorded during the last operation.
   fn take_listener_error(&self) -> Result<()> {
     let pending = self

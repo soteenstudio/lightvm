@@ -135,8 +135,10 @@ export class LightVM {
       const code = /Error\[(LVM\d+)\]/.exec(err.message)?.[1];
       if (code) {
         const vmError = err as Error & { status?: string; code?: string };
-        vmError.status = 'error';
-        vmError.code = code;
+        try {
+          vmError.status = 'error';
+          vmError.code = code;
+        } catch {}
       }
     }
     return err;
