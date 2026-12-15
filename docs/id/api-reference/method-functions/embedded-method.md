@@ -27,5 +27,5 @@ Dalam **Rust**, Anda dapat memuat string bytecode yang diserialisasi atau nilai 
 :::
 
 ::: tip
-Sebelum setiap eksekusi embedded, `.embedded()` menghapus output yang ditinggalkan oleh eksekusi embedded sebelumnya. `outputs` yang dikembalikan berasal dari eksekusi saat ini, `value` berisi hasil yang terdefinisi atau `null` untuk hasil yang tidak terdefinisi atau VM yang dihentikan, dan `halted` melaporkan status penghentian VM. Kegagalan eksekusi native mengembalikan `{ status: "error", message }`, sedangkan N-API dan WebAssembly meneruskan kegagalan melalui mekanisme kesalahan binding masing-masing.
+Sebelum setiap eksekusi embedded, `.embedded()` menghapus output yang ditinggalkan oleh eksekusi embedded sebelumnya. `outputs` yang dikembalikan berasal dari eksekusi saat ini, `value` berisi hasil yang terdefinisi atau `null` untuk hasil yang tidak terdefinisi atau VM yang dihentikan, dan `halted` melaporkan status penghentian VM. Kegagalan eksekusi native mengembalikan `{ status: "error", code, message }`, sedangkan N-API melempar `Error` dengan field `status`, `code`, dan `message` yang sama, dan WebAssembly meneruskan kegagalan melalui mekanisme kesalahan binding-nya.
 :::
