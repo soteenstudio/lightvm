@@ -33,7 +33,6 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 #[napi(js_name = "LightVM")]
 pub struct NodeLightVM {
   pub(super) inner: RefCell<LightVM>,
-  listener_error: Arc<Mutex<Option<Error>>>,
   /// Events emitted while an operation runs are queued here and delivered
   /// after the VM borrow is released, so listeners may call back into the
   /// instance (for example `inspect()`) without tripping the napi borrow
@@ -126,7 +125,6 @@ impl NodeLightVM {
         hint: error_options.hint.unwrap_or(true),
         diagnostic_links: error_options.diagnostic_links.unwrap_or(true),
       }),
-      listener_error: Arc::new(Mutex::new(None)),
       pending_events: Arc::new(Mutex::new(Vec::new())),
       listener_env: AtomicUsize::new(0),
     })
@@ -262,8 +260,8 @@ impl NodeLightVM {
       })?;
       inner.run_internal(None).map_err(into_napi_error)
     };
-    self.drain_events();
-    let raw_json = self.resolve_listener_error(primary)?;
+    let listener = self.drain_events();
+    let raw_json = self.resolve_listener_error(primary, listener)?;
     serde_json::from_str(&raw_json)
       .map_err(|e| into_napi_error(system_error(format!("Failed to parse VM result: {}", e))))
   }
@@ -306,8 +304,8 @@ impl NodeLightVM {
       })?;
       inner.compile_internal(config).map_err(into_napi_error)
     };
-    self.drain_events();
-    self.resolve_listener_error(primary)?;
+    let listener = self.drain_events();
+    self.resolve_listener_error(primary, listener)?;
     let output_path = if matches!(ftype, FileType::Assembly) {
       if path.ends_with(".s") {
         path
@@ -391,8 +389,8 @@ impl NodeLightVM {
       })?;
       inner.halt_internal().map_err(into_napi_error)
     };
-    self.drain_events();
-    self.resolve_listener_error(primary)
+    let listener = self.drain_events();
+    self.resolve_listener_error(primary, listener)
   }
   #[napi]
   pub fn on(&self, env: Env, event_type: u32, callback: Function<String, ()>) -> Result<()> {
@@ -469,8 +467,8 @@ impl NodeLightVM {
         "halted": halted
       }))
     })();
-    self.drain_events();
-    self.resolve_listener_error(primary)
+    let listener = self.drain_events();
+    self.resolve_listener_error(primary, listener)
   }
   #[napi(js_name = "callExport")]
   pub fn call_export(&self, name: String, args: serde_json::Value) -> Result<serde_json::Value> {
@@ -548,8 +546,8 @@ impl NodeLightVM {
         }
       }
     })();
-    self.drain_events();
-    self.resolve_listener_error(primary)
+    let listener = self.drain_events();
+    self.resolve_listener_error(primary, listener)
   }
   #[napi(js_name = "blackBox")]
   pub fn napi_black_box(value: serde_json::Value) -> Result<serde_json::Value> {
@@ -764,7 +762,8 @@ impl NodeLightVM {
   /// Delivers queued listener events. The VM state borrow has already been
   /// released by the caller, so a listener may call back into this instance
   /// (`inspect()`, `info()`, ...) without tripping the napi borrow guard.
-  fn drain_events(&self) {
+  fn drain_events(&self) -> Result<()> {
+    let mut first_error = None;
     loop {
       let batch: Vec<(Arc<FunctionRef<String, ()>>, String)> = {
         let mut queue = self
@@ -782,26 +781,14 @@ impl NodeLightVM {
         let called = callback
           .borrow_back(&env)
           .and_then(|function| call_listener(&function, &env, payload));
-        if let Err(error) = called {
-          let mut slot = self
-            .listener_error
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-          if slot.is_none() {
-            *slot = Some(error);
-          }
+        if let Err(error) = called
+          && first_error.is_none()
+        {
+          first_error = Some(error);
         }
       }
     }
-  }
-  /// Takes the first listener exception recorded during the last operation.
-  fn take_listener_error(&self) -> Result<()> {
-    let pending = self
-      .listener_error
-      .lock()
-      .unwrap_or_else(|poisoned| poisoned.into_inner())
-      .take();
-    match pending {
+    match first_error {
       Some(error) => Err(error),
       None => Ok(()),
     }
@@ -809,12 +796,33 @@ impl NodeLightVM {
   /// Surfaces a listener exception raised while the operation ran. When the
   /// operation itself also failed, its error wins and the listener error is
   /// printed so neither failure is lost.
-  fn resolve_listener_error<T>(&self, primary: Result<T>) -> Result<T> {
-    let listener = self.take_listener_error();
+  ///
+  /// The listener error is carried per-operation (returned by `drain_events`)
+  /// rather than read from a shared slot, so a nested drained method cannot
+  /// consume the error belonging to the operation that invoked it.
+  ///
+  /// When the operation succeeded, the retained thrown value is thrown here
+  /// instead of being returned: the `#[napi]` wrapper converts a returned
+  /// error through `JsError::into_value`, which only reuses the retained value
+  /// when `napi_is_error` accepts it and would otherwise replace a thrown
+  /// primitive with a synthesized `Error`. `ToNapiValue for JsError` hands the
+  /// retained value back verbatim, and the returned `PendingException` error
+  /// makes `throw_into` leave that pending exception untouched.
+  fn resolve_listener_error<T>(&self, primary: Result<T>, listener: Result<()>) -> Result<T> {
     match (primary, listener) {
       (Ok(value), Ok(())) => Ok(value),
       (Err(primary_error), Ok(())) => Err(primary_error),
-      (Ok(_), Err(listener_error)) => Err(listener_error),
+      (Ok(_), Err(listener_error)) => {
+        // A listener error implies `on` ran, which stored the owning env.
+        let env = Env::from_raw(self.listener_env.load(Ordering::Relaxed) as napi::sys::napi_env);
+        if let Err(throw_error) = env.throw(JsError::from(listener_error)) {
+          eprintln!("{}", throw_error);
+        }
+        Err(Error::new(
+          Status::PendingException,
+          "Listener threw while the operation succeeded",
+        ))
+      }
       (Err(primary_error), Err(listener_error)) => {
         eprintln!("{}", listener_error);
         Err(primary_error)

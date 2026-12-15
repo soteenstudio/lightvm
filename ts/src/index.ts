@@ -131,16 +131,16 @@ export class LightVM {
    * Error so both interfaces expose the same failure information.
    */
   private static decorateError(err: unknown): unknown {
-    if (err instanceof Error) {
-      const code = /Error\[(LVM\d+)\]/.exec(err.message)?.[1];
-      if (code) {
-        const vmError = err as Error & { status?: string; code?: string };
-        try {
+    try {
+      if (err instanceof Error) {
+        const code = /Error\[(LVM\d+)\]/.exec(err.message)?.[1];
+        if (code) {
+          const vmError = err as Error & { status?: string; code?: string };
           vmError.status = 'error';
           vmError.code = code;
-        } catch {}
+        }
       }
-    }
+    } catch {}
     return err;
   }
 
