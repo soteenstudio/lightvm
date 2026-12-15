@@ -1,12 +1,11 @@
 import { Capability, LightVM } from 'lightvm';
 
 const vm = new LightVM({ caps: [Capability.Control, Capability.Observe] });
-const tools = vm.tools();
 
 const raw = [['push', 42], ['stop']];
 
-const optimized = tools.optimizeBytecode(raw);
-vm.load(optimized);
+// Not optimized: the dead-store pass would drop the value embedded() returns.
+vm.load(JSON.stringify(raw));
 
 const result = vm.embedded();
 

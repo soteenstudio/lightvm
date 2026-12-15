@@ -73,6 +73,7 @@ export class LightVM {
       maxStackSize: 128,
       allowedImports: [],
       unsafeMode: false,
+      timeBudget: TimeBudget.Cheap,
     },
   };
 

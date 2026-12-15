@@ -16,8 +16,12 @@ For **TypeScript**, the `on` method allows you to attach event listeners that ex
 
 :::
 
+::: warning Asynchronous Delivery
+In **TypeScript**, listeners are invoked asynchronously through Node's event loop, so a one-shot script can exit before its queued callbacks run and print nothing. Keep the process alive after the triggering call (a server, a REPL, or a pending timer) to observe the events. **Rust** listeners run synchronously and print immediately.
+:::
+
 ## Using Rust
-In **Rust**, the `on` method enables you to define event handlers that integrate directly with your system's logic. This allows for robust asynchronous notification when the VM enters a certain state, such as halting or encountering an error.
+In **Rust**, the `on` method enables you to define event handlers that integrate directly with your system's logic. This allows robust synchronous notification when the VM enters a certain state, such as halting or encountering an error.
 
 ::: code-group
 

@@ -10,4 +10,5 @@ export type SecurityConfig = {
   maxStackSize: number | null;
   allowedImports: Array<string> | null;
   unsafeMode: boolean | null;
+  timeBudget: number | null;
 };

@@ -1,20 +1,19 @@
 use lightvm::LightVM;
-use lightvm::{vmconfig::VmConfig, capability::Capability};
+use lightvm::types::{capability::Capability, vmconfig::VmConfig};
 
 fn main() {
-  let vm = LightVM::new(VmConfig {
+  let mut vm = LightVM::new(VmConfig {
     caps: vec![Capability::Control, Capability::Observe],
     ..Default::default()
   });
-  let tools = vm.tools();
 
   let raw = r#"[
     ["push", 42],
     ["stop"]
   ]"#;
 
-  let optimized = tools.optimize_bytecode(raw);
-  vm.load(optimized.clone());
+  // Not optimized: the dead-store pass would drop the value embedded() returns.
+  vm.load(raw);
 
   let result = vm.embedded();
 

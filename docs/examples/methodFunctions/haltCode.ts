@@ -1,8 +1,11 @@
 import { Capability, LightVM } from 'lightvm';
 
-const vm = new LightVM({ caps: [Capability.Unsafe] });
+const vm = new LightVM({
+  caps: [Capability.Unsafe, Capability.Control],
+});
 
+vm.load('[["stop"]]');
 vm.halt();
-vm.run(); // will not be executed
+vm.run(); // starts, but stops before executing any bytecode
 
 console.log('The VM has been terminated.');

@@ -8,7 +8,7 @@ use lightvm::types::{
 };
 
 fn main() {
-  let vm = LightVM::new(VmConfig {
+  let mut vm = LightVM::new(VmConfig {
     caps: vec![Capability::Control],
     ..Default::default()
   });
@@ -25,6 +25,7 @@ fn main() {
   let optimized = tools.optimize_bytecode(raw);
   vm.load(optimized.clone());
 
+  // AArch64 output needs an AArch64 host or a cross toolchain to assemble.
   vm.compile(CompileConfig {
     target_arch: TargetArch::AArch64,
     file_type: FileType::Binary,

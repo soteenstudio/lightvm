@@ -16,8 +16,12 @@ Untuk **TypeScript**, metode `on` memungkinkan Anda untuk melampirkan pendengar 
 
 :::
 
+::: warning Pengiriman Asinkron
+Dalam **TypeScript**, listener dipanggil secara asinkron melalui event loop Node, sehingga skrip sekali-jalan dapat keluar sebelum callback yang mengantre diproses dan tidak mencetak apa pun. Buat proses tetap hidup setelah panggilan pemicu (server, REPL, atau timer yang masih berjalan) untuk melihat peristiwa. Listener **Rust** berjalan sinkron dan mencetak langsung.
+:::
+
 ## Menggunakan Rust
-Dalam **Rust**, metode `on` memungkinkan Anda untuk mendefinisikan penanganan peristiwa yang terintegrasi langsung dengan logika sistem Anda. Ini memungkinkan pemberitahuan asinkron yang kuat ketika VM memasuki keadaan tertentu,
+Dalam **Rust**, metode `on` memungkinkan Anda untuk mendefinisikan penanganan peristiwa yang terintegrasi langsung dengan logika sistem Anda. Ini memungkinkan pemberitahuan sinkron yang kuat ketika VM memasuki keadaan tertentu,
 
 ::: code-group
 
