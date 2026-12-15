@@ -24,6 +24,15 @@ export interface VMResult {
 export interface ExportedHandle {
   call: (...args: any[]) => any;
 }
+/**
+ * Error thrown by LightVM methods. Its `status`, `code`, and `message` fields
+ * mirror the `{ status, code, message }` object the native interface returns
+ * on failure.
+ */
+export interface LightVMError extends Error {
+  status: 'error';
+  code: string;
+}
 export enum Capability {
   Control = 0,
   Observe = 1,
@@ -113,10 +122,24 @@ export class LightVM {
     try {
       return fn();
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error(message);
-      process.exit(1);
+      throw LightVM.decorateError(err);
     }
+  }
+
+  /**
+   * Copies the native `{ status, code, message }` structure onto the thrown
+   * Error so both interfaces expose the same failure information.
+   */
+  private static decorateError(err: unknown): unknown {
+    if (err instanceof Error) {
+      const code = /Error\[(LVM\d+)\]/.exec(err.message)?.[1];
+      if (code) {
+        const vmError = err as Error & { status?: string; code?: string };
+        vmError.status = 'error';
+        vmError.code = code;
+      }
+    }
+    return err;
   }
 
   private parseSafe(payload: string): any {

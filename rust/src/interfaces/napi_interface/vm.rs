@@ -23,14 +23,15 @@ use crate::types::{
   vmconfig::VmNapiConfig,
 };
 use napi::bindgen_prelude::*;
-use napi::threadsafe_function::ThreadsafeFunctionCallMode;
 use napi_derive::napi;
 use std::sync::Arc;
+use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 
 #[napi(js_name = "LightVM")]
 pub struct NodeLightVM {
   pub(super) inner: LightVM,
+  listener_error: Arc<Mutex<Option<Error>>>,
 }
 #[napi]
 impl NodeLightVM {
@@ -114,6 +115,7 @@ impl NodeLightVM {
         hint: error_options.hint.unwrap_or(true),
         diagnostic_links: error_options.diagnostic_links.unwrap_or(true),
       },
+      listener_error: Arc::new(Mutex::new(None)),
     })
   }
   #[napi(js_name = "setMaxIo")]
@@ -227,10 +229,8 @@ impl NodeLightVM {
   }
   #[napi]
   pub fn run(&mut self) -> Result<serde_json::Value> {
-    let raw_json = match self.inner.run_internal(None).map_err(into_napi_error) {
-      Ok(value) => value,
-      Err(e) => return Err(e),
-    };
+    let primary = self.inner.run_internal(None).map_err(into_napi_error);
+    let raw_json = self.resolve_listener_error(primary)?;
     serde_json::from_str(&raw_json)
       .map_err(|e| into_napi_error(system_error(format!("Failed to parse VM result: {}", e))))
   }
@@ -265,10 +265,8 @@ impl NodeLightVM {
       file_type: ftype,
       path: &path,
     };
-    match self.inner.compile_internal(config).map_err(into_napi_error) {
-      Ok(_) => {}
-      Err(e) => return Err(e),
-    };
+    let primary = self.inner.compile_internal(config).map_err(into_napi_error);
+    self.resolve_listener_error(primary)?;
     let output_path = if matches!(ftype, FileType::Assembly) {
       if path.ends_with(".s") {
         path
@@ -336,10 +334,11 @@ impl NodeLightVM {
   }
   #[napi]
   pub fn halt(&mut self) -> Result<()> {
-    self.inner.halt_internal().map_err(into_napi_error)
+    let primary = self.inner.halt_internal().map_err(into_napi_error);
+    self.resolve_listener_error(primary)
   }
   #[napi]
-  pub fn on(&mut self, event_type: u32, callback: Function<String, ()>) -> Result<()> {
+  pub fn on(&mut self, env: Env, event_type: u32, callback: Function<String, ()>) -> Result<()> {
     use crate::interfaces::interface::VmEventData;
     use crate::types::vmevent::VmEvent;
     let event = match event_type {
@@ -355,49 +354,65 @@ impl NodeLightVM {
         ))));
       }
     };
-    let threadsafe_callback = match callback.build_threadsafe_function().weak::<true>().build() {
-      Ok(value) => value,
-      Err(e) => return Err(e),
-    };
+    let function_ref = callback.create_ref()?;
+    let raw_env = env.raw() as usize;
+    let listener_error = Arc::clone(&self.listener_error);
     self
       .inner
       .on_internal(event, move |data: &VmEventData| {
         let payload = serde_json::json!({
             "event": data.event,
             "payload": data.payload,
-        });
-        let payload = payload.to_string();
-        let _ = threadsafe_callback.call(payload, ThreadsafeFunctionCallMode::NonBlocking);
+        })
+        .to_string();
+        // Events only fire inside napi calls, so this runs on the JS thread
+        // that owns `raw_env` and the callback reference.
+        let env = Env::from_raw(raw_env as napi::sys::napi_env);
+        let called = function_ref
+          .borrow_back(&env)
+          .and_then(|function| function.call(payload));
+        if let Err(error) = called {
+          let mut slot = listener_error
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+          if slot.is_none() {
+            *slot = Some(error);
+          }
+        }
       })
-      .map_err(|e| into_napi_error(system_error(e)))
+      .map_err(|e| into_napi_error(system_error(e)))?;
+    Ok(())
   }
   #[napi]
   pub fn embedded(&mut self) -> Result<serde_json::Value> {
-    self
-      .inner
-      .clear_outputs_internal()
-      .map_err(into_napi_error)?;
-    let raw_result = self
-      .inner
-      .run_internal(Some(crate::types::value::RunOptions {
-        capture_return: true,
-        ..Default::default()
+    let primary = (|| -> Result<serde_json::Value> {
+      self
+        .inner
+        .clear_outputs_internal()
+        .map_err(into_napi_error)?;
+      let raw_result = self
+        .inner
+        .run_internal(Some(crate::types::value::RunOptions {
+          capture_return: true,
+          ..Default::default()
+        }))
+        .map_err(into_napi_error)?;
+      let outputs = self.inner.get_outputs_internal().map_err(into_napi_error)?;
+      let result: serde_json::Value = serde_json::from_str(&raw_result)
+        .map_err(|error| into_napi_error(system_error(error.to_string())))?;
+      let value = result
+        .get("result")
+        .filter(|result| result.get("defined").and_then(|defined| defined.as_bool()) == Some(true))
+        .and_then(|result| result.get("value"))
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
+      Ok(serde_json::json!({
+        "value": value,
+        "outputs": outputs,
+        "halted": self.inner.should_halt.load(std::sync::atomic::Ordering::Relaxed)
       }))
-      .map_err(into_napi_error)?;
-    let outputs = self.inner.get_outputs_internal().map_err(into_napi_error)?;
-    let result: serde_json::Value = serde_json::from_str(&raw_result)
-      .map_err(|error| into_napi_error(system_error(error.to_string())))?;
-    let value = result
-      .get("result")
-      .filter(|result| result.get("defined").and_then(|defined| defined.as_bool()) == Some(true))
-      .and_then(|result| result.get("value"))
-      .cloned()
-      .unwrap_or(serde_json::Value::Null);
-    Ok(serde_json::json!({
-      "value": value,
-      "outputs": outputs,
-      "halted": self.inner.should_halt.load(std::sync::atomic::Ordering::Relaxed)
-    }))
+    })();
+    self.resolve_listener_error(primary)
   }
   #[napi(js_name = "callExport")]
   pub fn call_export(
@@ -405,32 +420,66 @@ impl NodeLightVM {
     name: String,
     args: serde_json::Value,
   ) -> Result<serde_json::Value> {
-    let target_name = name.clone();
-    let is_function = self.inner.functions.contains_key(target_name.as_str());
-    if is_function {
-      let raw_result = match self
-        .inner
-        .call_exported_internal(target_name, args)
-        .map_err(into_napi_error)
-      {
-        Ok(value) => value,
-        Err(e) => return Err(e),
-      };
-      let parsed: serde_json::Value = match serde_json::from_str(&raw_result).map_err(|e| {
-        into_napi_error(system_error(format!(
-          "Failed to parse export return: {}",
-          e
-        )))
-      }) {
-        Ok(value) => value,
-        Err(e) => return Err(e),
-      };
-      if parsed["status"] == "success" {
-        let result_payload = parsed
-          .get("result")
-          .cloned()
-          .unwrap_or(serde_json::Value::Null);
-        if let Some(obj) = result_payload.as_object() {
+    let primary = (|| -> Result<serde_json::Value> {
+      let target_name = name.clone();
+      let is_function = self.inner.functions.contains_key(target_name.as_str());
+      if is_function {
+        let raw_result = match self
+          .inner
+          .call_exported_internal(target_name, args)
+          .map_err(into_napi_error)
+        {
+          Ok(value) => value,
+          Err(e) => return Err(e),
+        };
+        let parsed: serde_json::Value = match serde_json::from_str(&raw_result).map_err(|e| {
+          into_napi_error(system_error(format!(
+            "Failed to parse export return: {}",
+            e
+          )))
+        }) {
+          Ok(value) => value,
+          Err(e) => return Err(e),
+        };
+        if parsed["status"] == "success" {
+          let result_payload = parsed
+            .get("result")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null);
+          if let Some(obj) = result_payload.as_object() {
+            let defined = obj.get("defined").and_then(|v| v.as_bool()).unwrap_or(true);
+            if defined {
+              Ok(obj.get("value").cloned().unwrap_or(serde_json::Value::Null))
+            } else {
+              Ok(serde_json::Value::Null)
+            }
+          } else {
+            Ok(result_payload)
+          }
+        } else {
+          Err(into_napi_error(system_error(
+            parsed["message"]
+              .as_str()
+              .unwrap_or("Unknown Error")
+              .to_string(),
+          )))
+        }
+      } else {
+        let raw_result = match self
+          .inner
+          .var_exported_internal(target_name)
+          .map_err(into_napi_error)
+        {
+          Ok(value) => value,
+          Err(e) => return Err(e),
+        };
+        let parsed: serde_json::Value = match serde_json::from_str(&raw_result)
+          .map_err(|e| into_napi_error(system_error(format!("Failed to parse variable: {}", e))))
+        {
+          Ok(value) => value,
+          Err(e) => return Err(e),
+        };
+        if let Some(obj) = parsed.as_object() {
           let defined = obj.get("defined").and_then(|v| v.as_bool()).unwrap_or(true);
           if defined {
             Ok(obj.get("value").cloned().unwrap_or(serde_json::Value::Null))
@@ -438,42 +487,11 @@ impl NodeLightVM {
             Ok(serde_json::Value::Null)
           }
         } else {
-          Ok(result_payload)
+          Ok(parsed)
         }
-      } else {
-        Err(into_napi_error(system_error(
-          parsed["message"]
-            .as_str()
-            .unwrap_or("Unknown Error")
-            .to_string(),
-        )))
       }
-    } else {
-      let raw_result = match self
-        .inner
-        .var_exported_internal(target_name)
-        .map_err(into_napi_error)
-      {
-        Ok(value) => value,
-        Err(e) => return Err(e),
-      };
-      let parsed: serde_json::Value = match serde_json::from_str(&raw_result)
-        .map_err(|e| into_napi_error(system_error(format!("Failed to parse variable: {}", e))))
-      {
-        Ok(value) => value,
-        Err(e) => return Err(e),
-      };
-      if let Some(obj) = parsed.as_object() {
-        let defined = obj.get("defined").and_then(|v| v.as_bool()).unwrap_or(true);
-        if defined {
-          Ok(obj.get("value").cloned().unwrap_or(serde_json::Value::Null))
-        } else {
-          Ok(serde_json::Value::Null)
-        }
-      } else {
-        Ok(parsed)
-      }
-    }
+    })();
+    self.resolve_listener_error(primary)
   }
   #[napi(js_name = "blackBox")]
   pub fn napi_black_box(value: serde_json::Value) -> Result<serde_json::Value> {
@@ -623,5 +641,34 @@ impl NodeLightVM {
   #[napi(js_name = "parseLtcArray")]
   pub fn napi_parse_ltc_array(code: String) -> Result<String> {
     LightVM::parse_ltc_array_internal(code).map_err(into_napi_error)
+  }
+}
+impl NodeLightVM {
+  /// Takes the first listener exception recorded during the last operation.
+  fn take_listener_error(&self) -> Result<()> {
+    let pending = self
+      .listener_error
+      .lock()
+      .unwrap_or_else(|poisoned| poisoned.into_inner())
+      .take();
+    match pending {
+      Some(error) => Err(error),
+      None => Ok(()),
+    }
+  }
+  /// Surfaces a listener exception raised while the operation ran. When the
+  /// operation itself also failed, its error wins and the listener error is
+  /// printed so neither failure is lost.
+  fn resolve_listener_error<T>(&self, primary: Result<T>) -> Result<T> {
+    let listener = self.take_listener_error();
+    match (primary, listener) {
+      (Ok(value), Ok(())) => Ok(value),
+      (Err(primary_error), Ok(())) => Err(primary_error),
+      (Ok(_), Err(listener_error)) => Err(listener_error),
+      (Err(primary_error), Err(listener_error)) => {
+        eprintln!("{}", listener_error);
+        Err(primary_error)
+      }
+    }
   }
 }

@@ -22,6 +22,15 @@ export interface VMResult {
 export interface ExportedHandle {
     call: (...args: any[]) => any;
 }
+/**
+ * Error thrown by LightVM methods. Its `status`, `code`, and `message` fields
+ * mirror the `{ status, code, message }` object the native interface returns
+ * on failure.
+ */
+export interface LightVMError extends Error {
+    status: 'error';
+    code: string;
+}
 export declare enum Capability {
     Control = 0,
     Observe = 1,
@@ -56,6 +65,11 @@ export declare class LightVM {
         caps?: Capability[];
     });
     private wrap;
+    /**
+     * Copies the native `{ status, code, message }` structure onto the thrown
+     * Error so both interfaces expose the same failure information.
+     */
+    private static decorateError;
     private parseSafe;
     private updateConfig;
     setMaxIo: (val: number) => this;
