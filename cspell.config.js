@@ -75,6 +75,8 @@ export default {
     'adcs',
     'ldiv',
     'lmod',
+    'lzero',
+    'sxtw',
     'sbcs',
     'fract',
     'ftype',
