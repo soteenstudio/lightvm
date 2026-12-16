@@ -9,4 +9,5 @@
  */
 
 pub(crate) mod arch;
+pub(crate) mod assemble;
 pub(crate) mod compile;

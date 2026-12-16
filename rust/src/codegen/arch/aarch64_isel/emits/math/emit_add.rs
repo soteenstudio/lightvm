@@ -20,45 +20,33 @@ pub fn emit_add(builder: AArch64Builder, num_type: &PrimitiveTypes) -> AArch64Bu
   let comment_str = format!("Add({:?})", num_type);
   let mut b = builder.comment(&comment_str);
   match num_type {
-    PrimitiveTypes::Hlf => {
-      b = b.ldr("h1", "sp, #8");
-      b = b.ldr("h2", "sp, #24");
-      b = b.inst("fadd", "h0, h2, h1");
-      b = b.inst("str", "h0, [sp, #24]");
-    }
-    PrimitiveTypes::Flt => {
-      b = b.ldr("s1", "sp, #8");
-      b = b.ldr("s2", "sp, #24");
-      b = b.inst("fadd", "s0, s2, s1");
-      b = b.inst("str", "s0, [sp, #24]");
-    }
-    PrimitiveTypes::Dbl => {
+    // All floats are normalized to f64 in the value slot (tag 2), so the
+    // f16/f32 variants use double registers without extra rounding.
+    PrimitiveTypes::Hlf | PrimitiveTypes::Flt | PrimitiveTypes::Dbl => {
       b = b.ldr("d1", "sp, #8");
       b = b.ldr("d2", "sp, #24");
       b = b.inst("fadd", "d0, d2, d1");
       b = b.inst("str", "d0, [sp, #24]");
     }
-    PrimitiveTypes::Sht => {
+    PrimitiveTypes::Sht | PrimitiveTypes::Int => {
       b = b.ldr("w1", "sp, #8");
       b = b.ldr("w2", "sp, #24");
       b = b.inst3("add", "w9", "w2, w1");
-      b = b.str("w9", "sp, #24");
-    }
-    PrimitiveTypes::Int => {
-      b = b.ldr("w1", "sp, #8");
-      b = b.ldr("w2", "sp, #24");
-      b = b.inst3("add", "w9", "w2, w1");
-      b = b.str("w9", "sp, #24");
+      // Sign-extend so the whole 64-bit value slot holds the result.
+      b = b.inst("sxtw", "x9, w9");
+      b = b.str("x9", "sp, #24");
     }
     PrimitiveTypes::Oct => {
-      b = b.ldr("x1", "sp, #8");
-      b = b.ldr("x2", "sp, #24");
+      // i128 slots store raw {low@+0, high@+8}; the result replaces the
+      // older operand's slot entirely (no tag field for Oct).
+      b = b.ldr("x1", "sp");
+      b = b.ldr("x2", "sp, #8");
       b = b.ldr("x3", "sp, #16");
-      b = b.ldr("x4", "sp, #32");
-      b = b.inst("adds", "x9, x2, x1");
-      b = b.inst3("adcs", "x11", "x4, x3");
-      b = b.str("x9", "sp, #24");
-      b = b.str("x11", "sp, #32");
+      b = b.ldr("x4", "sp, #24");
+      b = b.inst("adds", "x9, x3, x1");
+      b = b.inst3("adcs", "x11", "x4, x2");
+      b = b.str("x9", "sp, #16");
+      b = b.str("x11", "sp, #24");
     }
     PrimitiveTypes::Lng => {
       b = b.ldr("x1", "sp, #8");
@@ -70,7 +58,9 @@ pub fn emit_add(builder: AArch64Builder, num_type: &PrimitiveTypes) -> AArch64Bu
       panic!("Add operation not supported for Str type");
     }
   }
-  b = b.inst("mov", &format!("x10, #{}", type_tag));
-  b = b.str("x10", "sp, #16");
+  if !matches!(num_type, PrimitiveTypes::Oct) {
+    b = b.inst("mov", &format!("x10, #{}", type_tag));
+    b = b.str("x10", "sp, #16");
+  }
   b.add("sp", "sp", "#16")
 }

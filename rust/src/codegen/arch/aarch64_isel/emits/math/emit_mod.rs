@@ -33,7 +33,9 @@ pub fn emit_mod(builder: AArch64Builder, num_type: &PrimitiveTypes) -> AArch64Bu
       b = b.label(&format!(".Lmod_by_zero_w_{}", label_id));
       b = b.inst("mov", "w9, #0");
       b = b.label(&format!(".Lmod_done_w_{}", label_id));
-      b = b.str("w9", "sp, #24");
+      // Sign-extend so the whole 64-bit value slot holds the result.
+      b = b.inst("sxtw", "x9, w9");
+      b = b.str("x9", "sp, #24");
     }
     PrimitiveTypes::Lng => {
       b = b.ldr("x1", "sp, #8");
