@@ -20,19 +20,9 @@ pub fn emit_mul(builder: AArch64Builder, num_type: &PrimitiveTypes) -> AArch64Bu
   let comment_str = format!("Mul({:?})", num_type);
   let mut b = builder.comment(&comment_str);
   match num_type {
-    PrimitiveTypes::Hlf => {
-      b = b.ldr("h1", "sp, #8");
-      b = b.ldr("h2", "sp, #24");
-      b = b.inst("fmul", "h0, h2, h1");
-      b = b.inst("str", "h0, [sp, #24]");
-    }
-    PrimitiveTypes::Flt => {
-      b = b.ldr("s1", "sp, #8");
-      b = b.ldr("s2", "sp, #24");
-      b = b.inst("fmul", "s0, s2, s1");
-      b = b.inst("str", "s0, [sp, #24]");
-    }
-    PrimitiveTypes::Dbl => {
+    // All floats are normalized to f64 in the value slot (tag 2), so the
+    // f16/f32 variants use double registers without extra rounding.
+    PrimitiveTypes::Hlf | PrimitiveTypes::Flt | PrimitiveTypes::Dbl => {
       b = b.ldr("d1", "sp, #8");
       b = b.ldr("d2", "sp, #24");
       b = b.inst("fmul", "d0, d2, d1");
@@ -42,7 +32,9 @@ pub fn emit_mul(builder: AArch64Builder, num_type: &PrimitiveTypes) -> AArch64Bu
       b = b.ldr("w1", "sp, #8");
       b = b.ldr("w2", "sp, #24");
       b = b.inst3("mul", "w9", "w2, w1");
-      b = b.str("w9", "sp, #24");
+      // Sign-extend so the whole 64-bit value slot holds the result.
+      b = b.inst("sxtw", "x9, w9");
+      b = b.str("x9", "sp, #24");
     }
     PrimitiveTypes::Lng => {
       b = b.ldr("x1", "sp, #8");

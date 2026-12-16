@@ -18,6 +18,22 @@ use crate::modules::vmerror::VMError;
 use crate::types::instructions::Instructions;
 use ahash::AHashMap;
 use smol_str::SmolStr;
+use std::sync::atomic::{AtomicUsize, Ordering};
+static FRAME_LABEL_COUNTER: AtomicUsize = AtomicUsize::new(0);
+/// Emits `sub sp, sp, #bytes` in chunks that fit the 12-bit immediate while
+/// keeping the stack pointer 16-byte aligned (the frame size is a multiple of
+/// 16, so the final chunk is always encodable too).
+fn sub_sp_in_chunks(mut builder: AArch64Builder, bytes: usize) -> AArch64Builder {
+  let mut remaining = bytes;
+  while remaining > 4080 {
+    builder = builder.sub("sp", "sp", "#4080");
+    remaining -= 4080;
+  }
+  if remaining > 0 {
+    builder = builder.sub("sp", "sp", &format!("#{}", remaining));
+  }
+  builder
+}
 pub fn compile_aarch64(mut instructions: Vec<Instructions>) -> Result<String, VMError> {
   let _ = specialized_instructions(&mut instructions);
   let empty_imports: AHashMap<SmolStr, crate::types::value::Value> = AHashMap::new();
@@ -30,17 +46,27 @@ pub fn compile_aarch64(mut instructions: Vec<Instructions>) -> Result<String, VM
     .text()
     .label("main");
   builder = builder
-    .comment("Establish stack frame")
+    .comment("Save the return address: every bl below clobbers x30")
     .sub("sp", "sp", "#16")
-    .str("x19", "sp")
-    .mov("x19", "sp")
-    .add("x19", "x19", "#16");
+    .inst("str", "x30, [sp, #8]")
+    .comment("Frame base sits directly above the save area; locals grow down from it")
+    .mov("x19", "sp");
   let total_stack_slots = var_count;
   if total_stack_slots > 0 {
     let stack_bytes = total_stack_slots * 16;
+    builder = builder.comment(&format!("Allocate local frame: {} vars", var_count));
+    builder = sub_sp_in_chunks(builder, stack_bytes);
+    let label_id = FRAME_LABEL_COUNTER.fetch_add(1, Ordering::Relaxed);
     builder = builder
-      .comment(&format!("Allocate local frame: {} vars", var_count))
-      .sub("sp", "sp", &format!("#{}", stack_bytes));
+      .comment("Zero the local frame so unwritten slots read as undefined")
+      .inst("add", "x9, sp, #0")
+      .inst("movz", &format!("x10, #{}", total_stack_slots))
+      .inst("cbz", &format!("x10, .Lzero_done_{}", label_id))
+      .label(&format!(".Lzero_loop_{}", label_id))
+      .inst("stp", "xzr, xzr, [x9], #16")
+      .inst("subs", "x10, x10, #1")
+      .inst("b.ne", &format!(".Lzero_loop_{}", label_id))
+      .label(&format!(".Lzero_done_{}", label_id));
   }
   for (index, inst) in instructions.iter().enumerate() {
     let _label_prefix = format!("const_{}", index);
@@ -88,9 +114,10 @@ pub fn compile_aarch64(mut instructions: Vec<Instructions>) -> Result<String, VM
   Ok(
     builder
       .comment("Restore stack pointer from frame base")
-      .inst("ldr", "x9, [x19, #-16]")
-      .mov("sp", "x19")
-      .mov("x19", "x9")
+      .inst("add", "sp, x19, #0")
+      .inst("ldr", "x30, [sp, #8]")
+      .inst("add", "sp, sp, #16")
+      .inst("movz", "x0, #0")
       .ret()
       .build(),
   )

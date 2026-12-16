@@ -12,38 +12,45 @@ use crate::modules::carzy::arch::aarch64::AArch64Builder;
 use crate::types::instructions::Instructions;
 pub fn io_isel(builder: AArch64Builder, inst: &Instructions) -> AArch64Builder {
   match inst {
+    // Print family clears the top slot in place (matches the interpreter's
+    // mem::take) instead of popping, so stack depth stays unchanged.
     Instructions::Print => builder
       .comment("Print")
       .mov("x0", "sp")
       .inst("bl", "lightvm_print")
-      .add("sp", "sp", "#16"),
+      .inst("stp", "xzr, xzr, [sp]"),
     Instructions::Println => builder
       .comment("Println")
       .mov("x0", "sp")
       .inst("bl", "lightvm_println")
-      .add("sp", "sp", "#16"),
+      .inst("stp", "xzr, xzr, [sp]"),
     Instructions::Stdout => builder
       .comment("Stdout")
       .mov("x0", "sp")
       .inst("bl", "lightvm_stdout")
-      .add("sp", "sp", "#16"),
+      .inst("stp", "xzr, xzr, [sp]"),
     Instructions::Stdoutln => builder
       .comment("Stdoutln")
       .mov("x0", "sp")
       .inst("bl", "lightvm_stdoutln")
-      .add("sp", "sp", "#16"),
+      .inst("stp", "xzr, xzr, [sp]"),
+    // Stdin pushes a tagged slot (tag 0) and hands the runtime a pointer to
+    // the 8-byte value slot, which it fills with the parsed integer.
     Instructions::Stdin => builder
       .comment("Stdin")
       .sub("sp", "sp", "#16")
-      .add("x0", "sp", "#0")
+      .inst("mov", "x9, #0")
+      .str("x9", "sp")
+      .add("x0", "sp", "#8")
       .inst("bl", "lightvm_stdin"),
+    // Inspect passes the value slot (the object/array pointer), not the tag.
     Instructions::InspectObj => builder
       .comment("InspectObj")
-      .ldr("x0", "sp")
+      .inst("ldr", "x0, [sp, #8]")
       .inst("bl", "lightvm_inspect_obj"),
     Instructions::InspectArr => builder
       .comment("InspectArr")
-      .ldr("x0", "sp")
+      .inst("ldr", "x0, [sp, #8]")
       .inst("bl", "lightvm_inspect_arr"),
     Instructions::ClearScreen => builder
       .comment("ClearScreen")
