@@ -16,8 +16,8 @@ For **TypeScript**, the `on` method allows you to attach event listeners that ex
 
 :::
 
-::: warning Asynchronous Delivery
-In **TypeScript**, listeners are invoked asynchronously through Node's event loop, so a one-shot script can exit before its queued callbacks run and print nothing. Keep the process alive after the triggering call (a server, a REPL, or a pending timer) to observe the events. **Rust** listeners run synchronously and print immediately.
+::: info Synchronous Delivery
+In **TypeScript** and **Rust**, listeners run synchronously while the triggering call (`run`, `compile`, or `halt`) is still executing, so a one-shot script prints every event before it exits. An exception thrown by a **TypeScript** listener propagates out of the call that triggered it when the operation succeeds; if the operation itself fails, its error reaches the caller instead and the listener exception is printed to stderr.
 :::
 
 ## Using Rust

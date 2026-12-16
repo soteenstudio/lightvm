@@ -27,5 +27,5 @@ In **Rust**, you can load a serialized bytecode string or a `serde_json` value b
 :::
 
 ::: tip
-Before each embedded execution, `.embedded()` clears outputs left by the prior embedded execution. The returned `outputs` belong to the current execution, `value` contains a defined result or `null` for an undefined result or halted VM, and `halted` reports the VM halt state. Native execution failures return `{ status: "error", message }`, while N-API and WebAssembly propagate failures through their binding error mechanisms.
+Before each embedded execution, `.embedded()` clears outputs left by the prior embedded execution. The returned `outputs` belong to the current execution, `value` contains a defined result or `null` for an undefined result or halted VM, and `halted` reports the VM halt state. Native execution failures return `{ status: "error", code, message }`, while N-API throws an `Error` carrying the same `status`, `code`, and `message` fields and WebAssembly propagates failures through its binding error mechanism.
 :::

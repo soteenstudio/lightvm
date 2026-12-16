@@ -177,7 +177,12 @@ impl LightVM {
       Ok(val) => val,
       Err(err) => {
         println!("{}", err);
-        format!(r#"{{"status": "error", "message": "{}"}}"#, err)
+        serde_json::json!({
+          "status": "error",
+          "code": err.error_code(),
+          "message": err.to_string(),
+        })
+        .to_string()
       }
     }
   }
@@ -245,11 +250,13 @@ impl LightVM {
   /// # Examples
   /// ```rust,ignore
   /// vm.halt();
-  /// vm.run(None); // will not be executed
+  /// vm.run(None); // starts, but stops before executing any bytecode
   /// println!("The VM has been terminated.");
   /// ```
   pub fn halt(&mut self) {
-    let _ = self.halt_internal();
+    if let Err(error) = self.halt_internal() {
+      eprintln!("{}", error);
+    }
   }
   pub fn on<E, F>(&mut self, event: E, callback: F) -> &mut Self
   where
@@ -257,7 +264,9 @@ impl LightVM {
     F: Fn(&VmEventData) + Send + Sync + 'static,
   {
     let vm_event = event.to_vm_event();
-    let _ = self.on_internal(vm_event, callback);
+    if let Err(error) = self.on_internal(vm_event, callback) {
+      eprintln!("{}", error);
+    }
     self
   }
   /// Function to view state, number of instructions, and capability.
@@ -270,7 +279,10 @@ impl LightVM {
   pub fn inspect(&self) -> serde_json::Value {
     match self.inspect_internal() {
       Ok(json_str) => serde_json::from_str(&json_str).unwrap_or(serde_json::Value::Null),
-      Err(_) => serde_json::Value::Null,
+      Err(error) => {
+        eprintln!("{}", error);
+        serde_json::Value::Null
+      }
     }
   }
   /// Returns the persisted paniclog records.
@@ -309,6 +321,7 @@ impl LightVM {
     let error_response = |error: VMError| {
       serde_json::json!({
         "status": "error",
+        "code": error.error_code(),
         "message": error.to_string()
       })
     };

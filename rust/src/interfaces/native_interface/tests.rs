@@ -118,6 +118,35 @@ fn run_delivers_start_and_finish_events() {
   );
 }
 #[test]
+fn run_failure_returns_structured_error_json() {
+  let config = VmConfig {
+    caps: vec![Capability::Control],
+    ..Default::default()
+  };
+  let mut vm = LightVM::new(config);
+  let output = vm.run(None);
+  let parsed: serde_json::Value =
+    serde_json::from_str(&output).expect("error output must be valid JSON");
+  assert_eq!(parsed["status"], "error");
+  assert_eq!(parsed["code"], "LVM003");
+  let message = parsed["message"].as_str().unwrap_or_default();
+  assert!(message.contains("Error[LVM003]"), "{message}");
+}
+#[test]
+fn failed_internal_calls_return_instead_of_silently_dropping() {
+  let config = VmConfig {
+    caps: vec![Capability::Control],
+    ..Default::default()
+  };
+  let mut vm = LightVM::new(config);
+  // halt without the Unsafe capability reports the error on stderr and
+  // still returns instead of swallowing it.
+  vm.halt();
+  // inspect without the Observe capability reports the error on stderr
+  // and still returns null.
+  assert!(vm.inspect().is_null());
+}
+#[test]
 fn provide_adds_imports() {
   let config = VmConfig {
     caps: vec![Capability::Control],
