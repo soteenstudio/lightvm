@@ -16,6 +16,7 @@ sweep.timestamp
 /docs/.vitepress/dist
 *.bak
 *.s
+!libs/runtime.s
 *.bin
 test
 *.log
