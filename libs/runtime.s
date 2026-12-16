@@ -11,14 +11,10 @@
 // Standalone LightVM runtime for AArch64 Linux binaries.
 // Raw syscalls only (write=64, read=63, exit=93): no libc, no toolchain.
 // The value slot layout matches libs/io.c: tag 0=int, 1=bool, 2=f64 bits,
-// 3=obj pointer, 4=string pointer; colors match io.c exactly.
+// 3=obj pointer, 4=string pointer. Print output is plain text (no ANSI
+// color) so compiled programs stay pipe-friendly.
 
 .section .rodata
-rt_c_int:       .asciz "\033[32m"
-rt_c_bool:      .asciz "\033[35m"
-rt_c_obj:       .asciz "\033[36m"
-rt_c_str:       .asciz "\033[33m"
-rt_c_reset:     .asciz "\033[0m"
 rt_c_nl:        .asciz "\n"
 rt_c_minus:     .asciz "-"
 rt_c_true:      .asciz "true"
@@ -100,6 +96,8 @@ rt_utoa:
 
 // lightvm_print(x0 = value slot pointer). Mirrors io.c lightvm_print.
 lightvm_print:
+    sub sp, sp, #16
+    str x30, [sp]
     cbz x0, .Lrt_print_ret
     ldr x1, [x0]
     ldr x4, [x0, #8]
@@ -111,10 +109,8 @@ lightvm_print:
     b.eq .Lrt_print_obj
     cmp x1, #4
     b.eq .Lrt_print_str
-    // Tag 0 (and any fallback): signed integer in green.
-    adr x1, rt_c_int
-    bl rt_puts
-    lsl x6, x4, #63
+    // Tag 0 (and any fallback): signed integer.
+    lsr x6, x4, #63
     cbz x6, .Lrt_int_positive
     adr x1, rt_c_minus
     bl rt_puts
@@ -125,14 +121,10 @@ lightvm_print:
     mov x1, x11
     mov x2, x12
     bl rt_write_out
-    adr x1, rt_c_reset
-    bl rt_puts
 .Lrt_print_ret:
-    ret
+    b .Lrt_print_epilog
 
 .Lrt_print_bool:
-    adr x1, rt_c_bool
-    bl rt_puts
     cbz x4, .Lrt_bool_false
     adr x1, rt_c_true
     bl rt_puts
@@ -141,13 +133,9 @@ lightvm_print:
     adr x1, rt_c_false
     bl rt_puts
 .Lrt_bool_done:
-    adr x1, rt_c_reset
-    bl rt_puts
-    ret
+    b .Lrt_print_epilog
 
 .Lrt_print_str:
-    adr x1, rt_c_str
-    bl rt_puts
     cbz x4, .Lrt_str_null
     add x1, x4, #0
     bl rt_puts
@@ -156,32 +144,24 @@ lightvm_print:
     adr x1, rt_c_null
     bl rt_puts
 .Lrt_str_done:
-    adr x1, rt_c_reset
-    bl rt_puts
-    ret
+    b .Lrt_print_epilog
 
 .Lrt_print_obj:
     cbz x4, .Lrt_obj_empty
-    adr x1, rt_c_obj
-    bl rt_puts
     adr x1, rt_c_obj_open
     bl rt_puts
     bl rt_putshex
     adr x1, rt_c_obj_close
     bl rt_puts
-    adr x1, rt_c_reset
-    bl rt_puts
-    ret
+    b .Lrt_print_epilog
 .Lrt_obj_empty:
     adr x1, rt_c_obj_empty
     bl rt_puts
-    ret
+    b .Lrt_print_epilog
 
 // Float print: f64 bits in x4, formatted exactly like printf("%f")
-// (six digits after the decimal point) in green.
+// (six digits after the decimal point).
 .Lrt_print_float:
-    adr x1, rt_c_int
-    bl rt_puts
     lsr x6, x4, #52
     lsl x7, x6, #53
     lsr x7, x7, #53
@@ -197,7 +177,7 @@ lightvm_print:
 .Lrt_float_unsigned:
     fmov d0, x11
     movz x12, #0
-    movk x12, #33912, lsl #32
+    movk x12, #33920, lsl #32
     movk x12, #16686, lsl #48
     fmov d2, x12
     fmul d0, d0, d2
@@ -230,18 +210,18 @@ lightvm_print:
     mov x16, #6
 .Lrt_frac_loop:
     udiv x17, x14, x15
-    msub x14, x17, x15, x14
-    add x17, x17, #48
+    msub x18, x17, x15, x14
+    // Digit is the remainder; the quotient feeds the next iteration.
+    add x18, x18, #48
     sub x13, x13, #1
-    strb w17, [x13]
+    strb w18, [x13]
+    add x14, x17, #0
     subs x16, x16, #1
     b.ne .Lrt_frac_loop
     mov x1, x13
     mov x2, #6
     bl rt_write_out
-    adr x1, rt_c_reset
-    bl rt_puts
-    ret
+    b .Lrt_print_epilog
 
 .Lrt_float_special:
     lsr x6, x4, #63
@@ -258,13 +238,18 @@ lightvm_print:
     adr x1, rt_c_inf
     bl rt_puts
 .Lrt_special_done:
-    adr x1, rt_c_reset
-    bl rt_puts
+    b .Lrt_print_epilog
+
+.Lrt_print_epilog:
+    ldr x30, [sp]
+    add sp, sp, #16
     ret
 
 // rt_putshex: print x4 as "0x" plus minimal lowercase hex digits.
 // Clobbers x0-x8, x11-x17.
 rt_putshex:
+    sub sp, sp, #16
+    str x30, [sp]
     adr x1, rt_c_hex
     bl rt_puts
     cbz x4, .Lrt_hex_zero
@@ -300,16 +285,23 @@ rt_putshex:
     sub x2, x16, x3
     mov x1, x3
     bl rt_write_out
-    ret
+    b .Lrt_putshex_epilog
 .Lrt_hex_zero:
     adr x1, rt_c_zero
     bl rt_puts
+.Lrt_putshex_epilog:
+    ldr x30, [sp]
+    add sp, sp, #16
     ret
 
 lightvm_println:
+    sub sp, sp, #16
+    str x30, [sp]
     bl lightvm_print
     adr x1, rt_c_nl
     bl rt_puts
+    ldr x30, [sp]
+    add sp, sp, #16
     ret
 
 lightvm_stdout:
@@ -321,6 +313,8 @@ lightvm_stdoutln:
 // lightvm_inspect_obj(x0 = value pointer): mirrors io.c lightvm_inspect_obj
 // (no color, pointer debug format).
 lightvm_inspect_obj:
+    sub sp, sp, #16
+    str x30, [sp]
     cbz x0, .Lrt_insp_obj_null
     add x4, x0, #0
     adr x1, rt_c_obj_open
@@ -328,14 +322,16 @@ lightvm_inspect_obj:
     bl rt_putshex
     adr x1, rt_c_obj_close
     bl rt_puts
-    ret
+    b .Lrt_insp_epilog
 .Lrt_insp_obj_null:
     adr x1, rt_c_obj_empty
     bl rt_puts
-    ret
+    b .Lrt_insp_epilog
 
 // lightvm_inspect_arr(x0 = value pointer): mirrors io.c lightvm_inspect_arr.
 lightvm_inspect_arr:
+    sub sp, sp, #16
+    str x30, [sp]
     cbz x0, .Lrt_insp_arr_null
     add x4, x0, #0
     adr x1, rt_c_arr_open
@@ -343,15 +339,22 @@ lightvm_inspect_arr:
     bl rt_putshex
     adr x1, rt_c_arr_close
     bl rt_puts
-    ret
+    b .Lrt_insp_epilog
 .Lrt_insp_arr_null:
     adr x1, rt_c_arr_empty
     bl rt_puts
+.Lrt_insp_epilog:
+    ldr x30, [sp]
+    add sp, sp, #16
     ret
 
 lightvm_clear_screen:
+    sub sp, sp, #16
+    str x30, [sp]
     adr x1, rt_c_clear
     bl rt_puts
+    ldr x30, [sp]
+    add sp, sp, #16
     ret
 
 // lightvm_stdin(x0 = pointer to the 8-byte value slot): read one line and
@@ -365,7 +368,8 @@ lightvm_stdin:
     mov x8, #63
     svc #0
     add x6, x0, #0
-    lsl x9, x6, #63
+    // Reject failed reads (negative return) before parsing.
+    lsr x9, x6, #63
     cbnz x9, .Lrt_stdin_zero
     mov x3, #0
 .Lrt_stdin_skip:

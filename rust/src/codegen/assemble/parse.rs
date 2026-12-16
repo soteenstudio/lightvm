@@ -27,7 +27,13 @@ pub(crate) enum Stmt {
   Align(usize),
   /// `.hword` / `.word` / `.quad` / `.octa` items (numeric or symbolic).
   Num { width: usize, items: Vec<NumItem> },
-  /// Directives that do not affect layout (`.global`, `.type`, `.text`, ...).
+  /// `.text` / `.section .text`: subsequent instructions go to the text
+  /// stream (padded to a word boundary like GAS).
+  Text,
+  /// `.data` / `.bss` / `.section <other>` (`.rodata`, ...): subsequent
+  /// data goes to the data stream.
+  Data,
+  /// Directives that do not affect layout (`.global`, `.type`, ...).
   Ignored,
 }
 
@@ -282,7 +288,19 @@ fn parse_directive(line: &str, line_no: usize) -> Result<Stmt, ParseError> {
       }
       Ok(Stmt::Num { width, items })
     }
-    ".global" | ".globl" | ".type" | ".text" | ".data" | ".section" | ".bss" => Ok(Stmt::Ignored),
+    ".global" | ".globl" | ".type" => Ok(Stmt::Ignored),
+    ".data" | ".bss" => Ok(Stmt::Data),
+    // Instruction streams must stay word-aligned and contiguous: switching
+    // back to text pads like GAS does, everything that is not text is
+    // collected in the data stream so it can never interrupt execution.
+    ".text" => Ok(Stmt::Text),
+    ".section" => {
+      if rest.split(',').next().unwrap_or("").trim() == ".text" {
+        Ok(Stmt::Text)
+      } else {
+        Ok(Stmt::Data)
+      }
+    }
     _ => Err(err(&format!("unknown directive '{}'", name))),
   }
 }

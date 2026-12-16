@@ -830,48 +830,128 @@ fn write_int(out: &mut Vec<u8>, value: i128, width: usize) {
 }
 
 pub(crate) fn encode(stmts: &[Stmt]) -> Result<Program, String> {
-  let mut symbols: HashMap<String, usize> = HashMap::new();
-  let mut size = 0usize;
+  // Pass 1: size the two streams and record labels against them. The final
+  // image is text followed by data, so a label's absolute offset only
+  // becomes known once the text size is final.
+  let mut labels: HashMap<String, (bool, usize)> = HashMap::new();
+  let mut text_size = 0usize;
+  let mut data_size = 0usize;
+  let mut in_text = true;
   for stmt in stmts {
     match stmt {
+      Stmt::Text => {
+        in_text = true;
+        text_size = text_size.div_ceil(4) * 4;
+      }
+      Stmt::Data => in_text = false,
       Stmt::Label(name) => {
-        if symbols.insert(name.clone(), size).is_some() {
+        let offset = if in_text { text_size } else { data_size };
+        if labels.insert(name.clone(), (in_text, offset)).is_some() {
           return Err(format!("duplicate label '{}'", name));
         }
       }
-      Stmt::Instr(..) => size += INSTR_SIZE,
-      Stmt::Ascii(bytes) => size += bytes.len(),
-      Stmt::Space(count) => size += count,
-      Stmt::Align(align) => size = size.div_ceil(*align) * align,
-      Stmt::Num { width, items } => size += width * items.len(),
+      Stmt::Instr(..) => text_size += INSTR_SIZE,
+      Stmt::Ascii(bytes) => {
+        if in_text {
+          text_size += bytes.len();
+        } else {
+          data_size += bytes.len();
+        }
+      }
+      Stmt::Space(count) => {
+        if in_text {
+          text_size += count;
+        } else {
+          data_size += count;
+        }
+      }
+      Stmt::Align(align) => {
+        if in_text {
+          text_size = text_size.div_ceil(*align) * align;
+        } else {
+          data_size = data_size.div_ceil(*align) * align;
+        }
+      }
+      Stmt::Num { width, items } => {
+        let size = width * items.len();
+        if in_text {
+          text_size += size;
+        } else {
+          data_size += size;
+        }
+      }
       Stmt::Ignored => {}
     }
   }
 
-  let mut bytes = Vec::with_capacity(size);
+  let data_base = text_size;
+  let symbols: HashMap<String, usize> = labels
+    .into_iter()
+    .map(|(name, (in_text, offset))| (name, if in_text { offset } else { data_base + offset }))
+    .collect();
+
+  let mut text_bytes = Vec::with_capacity(text_size);
+  let mut data_bytes = Vec::with_capacity(data_size);
+  let mut in_text = true;
   for stmt in stmts {
     match stmt {
+      Stmt::Text => {
+        in_text = true;
+        text_bytes.resize(text_bytes.len().div_ceil(4) * 4, 0);
+      }
+      Stmt::Data => in_text = false,
       Stmt::Label(_) | Stmt::Ignored => {}
-      Stmt::Ascii(data) => bytes.extend_from_slice(data),
-      Stmt::Space(count) => bytes.resize(bytes.len() + count, 0),
-      Stmt::Align(align) => bytes.resize(bytes.len().div_ceil(*align) * align, 0),
+      Stmt::Ascii(data) => {
+        let stream = if in_text {
+          &mut text_bytes
+        } else {
+          &mut data_bytes
+        };
+        stream.extend_from_slice(data);
+      }
+      Stmt::Space(count) => {
+        let stream = if in_text {
+          &mut text_bytes
+        } else {
+          &mut data_bytes
+        };
+        stream.resize(stream.len() + count, 0);
+      }
+      Stmt::Align(align) => {
+        let stream = if in_text {
+          &mut text_bytes
+        } else {
+          &mut data_bytes
+        };
+        stream.resize(stream.len().div_ceil(*align) * *align, 0);
+      }
       Stmt::Num { width, items } => {
         for item in items {
           let value: i128 = match item {
             NumItem::Int(value) => *value,
             NumItem::Sym(name) => label_target(&symbols, name)? as i128,
           };
-          write_int(&mut bytes, value, *width);
+          let stream = if in_text {
+            &mut text_bytes
+          } else {
+            &mut data_bytes
+          };
+          write_int(stream, value, *width);
         }
       }
       Stmt::Instr(mnemonic, ops) => {
-        let pc = bytes.len();
+        let pc = text_bytes.len();
         let word = encode_instr(mnemonic, ops, &symbols, pc)
           .map_err(|err| format!("at offset {:#x} ('{}'): {}", pc, mnemonic, err))?;
-        bytes.extend_from_slice(&word.to_le_bytes());
+        text_bytes.extend_from_slice(&word.to_le_bytes());
       }
     }
   }
+
+  // Text first so the entry point sits at the start of the payload and
+  // execution can never fall through into data.
+  text_bytes.extend(data_bytes);
+  let bytes = text_bytes;
 
   let entry = symbols
     .get("_start")

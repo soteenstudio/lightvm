@@ -23,6 +23,9 @@ const PHDR_SIZE: usize = 56;
 pub(crate) fn write_elf(program: &Program) -> Vec<u8> {
   let offset = (ELF_HEADER_SIZE + PHDR_SIZE) as u64;
   let filesz = offset + program.bytes.len() as u64;
+  // Headers occupy the first bytes of the load segment, so payload offset
+  // `entry` lives at vaddr ELF_BASE + offset + entry.
+  let entry_vaddr = ELF_BASE + offset + program.entry as u64;
 
   let mut out = Vec::with_capacity(filesz as usize);
 
@@ -36,7 +39,7 @@ pub(crate) fn write_elf(program: &Program) -> Vec<u8> {
   out.extend_from_slice(&2u16.to_le_bytes()); // e_type = ET_EXEC
   out.extend_from_slice(&0xB7u16.to_le_bytes()); // e_machine = EM_AARCH64
   out.extend_from_slice(&1u32.to_le_bytes()); // e_version
-  out.extend_from_slice(&(ELF_BASE + program.entry as u64).to_le_bytes()); // e_entry
+  out.extend_from_slice(&entry_vaddr.to_le_bytes()); // e_entry
   out.extend_from_slice(&(ELF_HEADER_SIZE as u64).to_le_bytes()); // e_phoff
   out.extend_from_slice(&0u64.to_le_bytes()); // e_shoff (no section table)
   out.extend_from_slice(&0u32.to_le_bytes()); // e_flags
@@ -83,7 +86,8 @@ mod tests {
     let e_machine = u16::from_le_bytes([image[18], image[19]]);
     assert_eq!(e_machine, 0xB7); // EM_AARCH64
     let e_entry = u64::from_le_bytes(image[24..32].try_into().unwrap());
-    assert_eq!(e_entry, ELF_BASE); // main at offset 0
+    // main sits at payload offset 0 → after the 120-byte header prefix.
+    assert_eq!(e_entry, ELF_BASE + 120);
     // Program header starts at byte 64: p_type@64, p_flags@68, p_filesz@96.
     let p_type = u32::from_le_bytes(image[64..68].try_into().unwrap());
     assert_eq!(p_type, 1); // PT_LOAD

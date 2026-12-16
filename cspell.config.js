@@ -173,7 +173,8 @@ export default {
     'STUR',
     'UBFM',
     'udiv',
-    'vaddr'
+    'vaddr',
+    'rfind'
   ],
   ignorePaths: [
     'node_modules/**',

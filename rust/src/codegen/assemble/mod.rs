@@ -56,8 +56,8 @@ mod tests {
   fn assembles_a_tiny_program_into_an_elf() {
     let image = assemble(".text\nmain:\n    movz x0, #42\n    ret\n").unwrap();
     assert_eq!(&image[0..4], b"\x7fELF");
-    // Entry points at main (offset 0) within the load segment.
-    assert_eq!(elf_entry(&image), 0x40_0000);
+    // Entry points at main (payload offset 0, after the ELF headers).
+    assert_eq!(elf_entry(&image), 0x40_0078);
     // movz x0, #42 => 0xD2800540 (little-endian bytes below).
     let code = &image[120..124];
     assert_eq!(code, &[0x40, 0x05, 0x80, 0xD2]);
@@ -67,8 +67,8 @@ mod tests {
   fn resolves_labels_and_runtime_entry() {
     let source = ".text\n_start:\n    b main\nmain:\n    ret\n";
     let image = assemble(source).unwrap();
-    // _start is the entry, so e_entry == base + 0.
-    assert_eq!(elf_entry(&image), 0x40_0000);
+    // _start is the entry, so e_entry == base + header size.
+    assert_eq!(elf_entry(&image), 0x40_0078);
     // `b main` at offset 0 branches forward by 4: 0x14000001.
     let code = &image[120..124];
     assert_eq!(code, &[0x01, 0x00, 0x00, 0x14]);
